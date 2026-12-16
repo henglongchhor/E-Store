@@ -24,3 +24,5 @@ public class CategoryUpdateRequest {
 
     private CategoryStatus status;
 }
+
+
