@@ -27,6 +27,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -52,6 +53,7 @@ public class ProductController {
     private final ProductService productService;
 
     @PostMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<ProductResponse>> create(
             @Valid @RequestBody ProductCreateRequest request) {
         ProductResponse response = productService.create(request);
@@ -115,6 +117,7 @@ public class ProductController {
     }
 
     @RequestMapping(value = "/{id}", method = {RequestMethod.PUT, RequestMethod.PATCH})
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<ProductResponse>> update(
             @PathVariable @Positive(message = "Product id must be positive") Long id,
             @Valid @RequestBody ProductUpdateRequest request) {
@@ -123,6 +126,7 @@ public class ProductController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Void>> delete(
             @PathVariable @Positive(message = "Product id must be positive") Long id) {
         productService.delete(id);
@@ -137,6 +141,7 @@ public class ProductController {
     }
 
     @PostMapping("/{productId}/images")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<ProductImageResponse>> addImage(
             @PathVariable @Positive(message = "Product id must be positive") Long productId,
             @Valid @RequestBody ProductImageCreateRequest request) {
@@ -146,6 +151,7 @@ public class ProductController {
     }
 
     @RequestMapping(value = "/{productId}/images/{imageId}", method = {RequestMethod.PUT, RequestMethod.PATCH})
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<ProductImageResponse>> updateImage(
             @PathVariable @Positive(message = "Product id must be positive") Long productId,
             @PathVariable @Positive(message = "Image id must be positive") Long imageId,
@@ -155,6 +161,7 @@ public class ProductController {
     }
 
     @DeleteMapping("/{productId}/images/{imageId}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Void>> deleteImage(
             @PathVariable @Positive(message = "Product id must be positive") Long productId,
             @PathVariable @Positive(message = "Image id must be positive") Long imageId) {
@@ -170,6 +177,7 @@ public class ProductController {
     }
 
     @PostMapping("/{productId}/variants")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<ProductVariantResponse>> addVariant(
             @PathVariable @Positive(message = "Product id must be positive") Long productId,
             @Valid @RequestBody ProductVariantCreateRequest request) {
@@ -179,6 +187,7 @@ public class ProductController {
     }
 
     @RequestMapping(value = "/{productId}/variants/{variantId}", method = {RequestMethod.PUT, RequestMethod.PATCH})
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<ProductVariantResponse>> updateVariant(
             @PathVariable @Positive(message = "Product id must be positive") Long productId,
             @PathVariable @Positive(message = "Variant id must be positive") Long variantId,
@@ -188,6 +197,7 @@ public class ProductController {
     }
 
     @DeleteMapping("/{productId}/variants/{variantId}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Void>> deleteVariant(
             @PathVariable @Positive(message = "Product id must be positive") Long productId,
             @PathVariable @Positive(message = "Variant id must be positive") Long variantId) {

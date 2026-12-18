@@ -9,3 +9,8 @@ spring:
     hibernate:
       ddl-auto: update
     show-sql: true
+estore:
+  security:
+    enabled: ${ESTORE_SECURITY_ENABLED:false}
+  payment:
+    qr-code-url: ${PAYMENT_QR_CODE_URL:}

@@ -5,40 +5,42 @@ import org.example.category.dto.request.CategoryUpdateRequest;
 import org.example.category.dto.response.CategoryResponse;
 import org.example.category.entity.Category;
 import org.example.category.entity.CategoryStatus;
-import org.springframework.stereotype.Component;
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
+import org.mapstruct.MappingTarget;
+import org.mapstruct.Named;
+import org.mapstruct.NullValuePropertyMappingStrategy;
 
-@Component
-public class CategoryMapper {
+@Mapper(
+        componentModel = "spring",
+        nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE
+)
+public interface CategoryMapper {
 
-    public Category toEntity(CategoryCreateRequest request) {
-        return Category.builder()
-                .name(request.getName().trim())
-                .description(normalizeText(request.getDescription()))
-                .imageUrl(normalizeText(request.getImageUrl()))
-                .status(request.getStatus() != null ? request.getStatus() : CategoryStatus.ACTIVE)
-                .build();
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "createdAt", ignore = true)
+    @Mapping(target = "name", qualifiedByName = "trim")
+    @Mapping(target = "description", qualifiedByName = "normalizeText")
+    @Mapping(target = "imageUrl", qualifiedByName = "normalizeText")
+    @Mapping(target = "status", defaultExpression = "java(org.example.category.entity.CategoryStatus.ACTIVE)")
+    Category toEntity(CategoryCreateRequest request);
+
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "createdAt", ignore = true)
+    @Mapping(target = "name", qualifiedByName = "trim")
+    @Mapping(target = "description", qualifiedByName = "normalizeText")
+    @Mapping(target = "imageUrl", qualifiedByName = "normalizeText")
+    void updateEntity(@MappingTarget Category category, CategoryUpdateRequest request);
+
+    CategoryResponse toResponse(Category category);
+
+    @Named("trim")
+    default String trim(String value) {
+        return value == null ? null : value.trim();
     }
 
-    public void updateEntity(Category category, CategoryUpdateRequest request) {
-        if (request.getName() != null) {
-            category.setName(request.getName().trim());
-        }
-        if (request.getDescription() != null) {
-            category.setDescription(normalizeText(request.getDescription()));
-        }
-        if (request.getImageUrl() != null) {
-            category.setImageUrl(normalizeText(request.getImageUrl()));
-        }
-        if (request.getStatus() != null) {
-            category.setStatus(request.getStatus());
-        }
-    }
-
-    public CategoryResponse toResponse(Category category) {
-        return CategoryResponse.fromEntity(category);
-    }
-
-    private String normalizeText(String value) {
+    @Named("normalizeText")
+    default String normalizeText(String value) {
         if (value == null) {
             return null;
         }

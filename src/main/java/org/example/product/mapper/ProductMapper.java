@@ -15,114 +15,99 @@ import org.example.product.entity.Product;
 import org.example.product.entity.ProductImage;
 import org.example.product.entity.ProductStatus;
 import org.example.product.entity.ProductVariant;
-import org.springframework.stereotype.Component;
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
+import org.mapstruct.MappingTarget;
+import org.mapstruct.Named;
+import org.mapstruct.NullValuePropertyMappingStrategy;
 
-@Component
-public class ProductMapper {
+@Mapper(
+        componentModel = "spring",
+        nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE
+)
+public interface ProductMapper {
 
-    public Product toEntity(ProductCreateRequest request, Category category, Brand brand) {
-        return Product.builder()
-                .category(category)
-                .brand(brand)
-                .name(request.getName().trim())
-                .description(normalizeText(request.getDescription()))
-                .sku(request.getSku().trim())
-                .costPrice(request.getCostPrice())
-                .price(request.getPrice())
-                .warrantyMonths(request.getWarrantyMonths() != null ? request.getWarrantyMonths() : 0)
-                .status(request.getStatus() != null ? request.getStatus() : ProductStatus.ACTIVE)
-                .build();
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "category", source = "category")
+    @Mapping(target = "brand", source = "brand")
+    @Mapping(target = "name", source = "request.name", qualifiedByName = "trim")
+    @Mapping(target = "description", source = "request.description", qualifiedByName = "normalizeText")
+    @Mapping(target = "sku", source = "request.sku", qualifiedByName = "trim")
+    @Mapping(target = "costPrice", source = "request.costPrice")
+    @Mapping(target = "price", source = "request.price")
+    @Mapping(target = "warrantyMonths", source = "request.warrantyMonths", defaultExpression = "java(0)")
+    @Mapping(target = "status", source = "request.status", defaultExpression = "java(org.example.product.entity.ProductStatus.ACTIVE)")
+    @Mapping(target = "createdAt", ignore = true)
+    @Mapping(target = "updatedAt", ignore = true)
+    @Mapping(target = "images", ignore = true)
+    @Mapping(target = "variants", ignore = true)
+    Product toEntity(ProductCreateRequest request, Category category, Brand brand);
+
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "category", source = "category", nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
+    @Mapping(target = "brand", source = "brand", nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
+    @Mapping(target = "name", source = "request.name", qualifiedByName = "trim")
+    @Mapping(target = "description", source = "request.description", qualifiedByName = "normalizeText")
+    @Mapping(target = "sku", source = "request.sku", qualifiedByName = "trim")
+    @Mapping(target = "costPrice", source = "request.costPrice")
+    @Mapping(target = "price", source = "request.price")
+    @Mapping(target = "warrantyMonths", source = "request.warrantyMonths")
+    @Mapping(target = "status", source = "request.status")
+    @Mapping(target = "createdAt", ignore = true)
+    @Mapping(target = "updatedAt", ignore = true)
+    @Mapping(target = "images", ignore = true)
+    @Mapping(target = "variants", ignore = true)
+    void updateEntity(@MappingTarget Product product, ProductUpdateRequest request,
+                      Category category, Brand brand);
+
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "product", source = "product")
+    @Mapping(target = "imageUrl", qualifiedByName = "trim")
+    @Mapping(target = "isPrimary", expression = "java(Boolean.TRUE.equals(request.getIsPrimary()))")
+    @Mapping(target = "createdAt", ignore = true)
+    ProductImage toImageEntity(ProductImageCreateRequest request, Product product);
+
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "product", ignore = true)
+    @Mapping(target = "imageUrl", qualifiedByName = "trim")
+    @Mapping(target = "createdAt", ignore = true)
+    void updateImageEntity(@MappingTarget ProductImage image, ProductImageUpdateRequest request);
+
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "product", source = "product")
+    @Mapping(target = "sku", source = "request.sku", qualifiedByName = "trim")
+    @Mapping(target = "color", source = "request.color", qualifiedByName = "normalizeText")
+    @Mapping(target = "storage", source = "request.storage", qualifiedByName = "normalizeText")
+    @Mapping(target = "price", source = "request.price")
+    @Mapping(target = "status", source = "request.status", defaultExpression = "java(org.example.product.entity.ProductStatus.ACTIVE)")
+    ProductVariant toVariantEntity(ProductVariantCreateRequest request, Product product);
+
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "product", ignore = true)
+    @Mapping(target = "sku", qualifiedByName = "trim")
+    @Mapping(target = "color", qualifiedByName = "normalizeText")
+    @Mapping(target = "storage", qualifiedByName = "normalizeText")
+    void updateVariantEntity(@MappingTarget ProductVariant variant, ProductVariantUpdateRequest request);
+
+    @Mapping(target = "categoryId", source = "category.id")
+    @Mapping(target = "categoryName", source = "category.name")
+    @Mapping(target = "brandId", source = "brand.id")
+    @Mapping(target = "brandName", source = "brand.name")
+    ProductResponse toResponse(Product product);
+
+    @Mapping(target = "productId", source = "product.id")
+    ProductImageResponse toImageResponse(ProductImage image);
+
+    @Mapping(target = "productId", source = "product.id")
+    ProductVariantResponse toVariantResponse(ProductVariant variant);
+
+    @Named("trim")
+    default String trim(String value) {
+        return value == null ? null : value.trim();
     }
 
-    public void updateEntity(Product product, ProductUpdateRequest request, Category category, Brand brand) {
-        if (category != null) {
-            product.setCategory(category);
-        }
-        if (brand != null) {
-            product.setBrand(brand);
-        }
-        if (request.getName() != null) {
-            product.setName(request.getName().trim());
-        }
-        if (request.getDescription() != null) {
-            product.setDescription(normalizeText(request.getDescription()));
-        }
-        if (request.getSku() != null) {
-            product.setSku(request.getSku().trim());
-        }
-        if (request.getCostPrice() != null) {
-            product.setCostPrice(request.getCostPrice());
-        }
-        if (request.getPrice() != null) {
-            product.setPrice(request.getPrice());
-        }
-        if (request.getWarrantyMonths() != null) {
-            product.setWarrantyMonths(request.getWarrantyMonths());
-        }
-        if (request.getStatus() != null) {
-            product.setStatus(request.getStatus());
-        }
-    }
-
-    public ProductImage toImageEntity(ProductImageCreateRequest request, Product product) {
-        return ProductImage.builder()
-                .product(product)
-                .imageUrl(request.getImageUrl().trim())
-                .isPrimary(Boolean.TRUE.equals(request.getIsPrimary()))
-                .build();
-    }
-
-    public void updateImageEntity(ProductImage image, ProductImageUpdateRequest request) {
-        if (request.getImageUrl() != null) {
-            image.setImageUrl(request.getImageUrl().trim());
-        }
-        if (request.getIsPrimary() != null) {
-            image.setIsPrimary(request.getIsPrimary());
-        }
-    }
-
-    public ProductVariant toVariantEntity(ProductVariantCreateRequest request, Product product) {
-        return ProductVariant.builder()
-                .product(product)
-                .sku(request.getSku().trim())
-                .color(normalizeText(request.getColor()))
-                .storage(normalizeText(request.getStorage()))
-                .price(request.getPrice())
-                .status(request.getStatus() != null ? request.getStatus() : ProductStatus.ACTIVE)
-                .build();
-    }
-
-    public void updateVariantEntity(ProductVariant variant, ProductVariantUpdateRequest request) {
-        if (request.getSku() != null) {
-            variant.setSku(request.getSku().trim());
-        }
-        if (request.getColor() != null) {
-            variant.setColor(normalizeText(request.getColor()));
-        }
-        if (request.getStorage() != null) {
-            variant.setStorage(normalizeText(request.getStorage()));
-        }
-        if (request.getPrice() != null) {
-            variant.setPrice(request.getPrice());
-        }
-        if (request.getStatus() != null) {
-            variant.setStatus(request.getStatus());
-        }
-    }
-
-    public ProductResponse toResponse(Product product) {
-        return ProductResponse.fromEntity(product);
-    }
-
-    public ProductImageResponse toImageResponse(ProductImage image) {
-        return ProductImageResponse.fromEntity(image);
-    }
-
-    public ProductVariantResponse toVariantResponse(ProductVariant variant) {
-        return ProductVariantResponse.fromEntity(variant);
-    }
-
-    private String normalizeText(String value) {
+    @Named("normalizeText")
+    default String normalizeText(String value) {
         if (value == null) {
             return null;
         }
