@@ -9,6 +9,8 @@ import org.example.category.repository.CategoryRepository;
 import org.example.common.exception.BadRequestException;
 import org.example.common.exception.DuplicateResourceException;
 import org.example.common.exception.ResourceNotFoundException;
+import org.example.inventory.entity.Inventory;
+import org.example.inventory.repository.InventoryRepository;
 import org.example.product.dto.request.ProductCreateRequest;
 import org.example.product.dto.request.ProductImageCreateRequest;
 import org.example.product.dto.request.ProductImageUpdateRequest;
@@ -46,6 +48,7 @@ public class ProductServiceImpl implements ProductService {
     private final ProductRepository productRepository;
     private final ProductImageRepository productImageRepository;
     private final ProductVariantRepository productVariantRepository;
+    private final InventoryRepository inventoryRepository;
     private final CategoryRepository categoryRepository;
     private final BrandRepository brandRepository;
     private final ProductMapper productMapper;
@@ -67,6 +70,7 @@ public class ProductServiceImpl implements ProductService {
         attachInitialVariants(product, request.getVariants());
 
         Product saved = productRepository.save(product);
+        saved.getVariants().forEach(this::ensureInventoryRecord);
         return productMapper.toResponse(saved);
     }
 
@@ -222,7 +226,9 @@ public class ProductServiceImpl implements ProductService {
         }
 
         ProductVariant variant = productMapper.toVariantEntity(request, product);
-        return productMapper.toVariantResponse(productVariantRepository.save(variant));
+        ProductVariant saved = productVariantRepository.save(variant);
+        ensureInventoryRecord(saved);
+        return productMapper.toVariantResponse(saved);
     }
 
     @Override
@@ -321,5 +327,13 @@ public class ProductServiceImpl implements ProductService {
     private ProductVariant loadProductVariant(Long productId, Long variantId) {
         return productVariantRepository.findByIdAndProductId(variantId, productId)
                 .orElseThrow(() -> new ResourceNotFoundException("ProductVariant", "id", variantId));
+    }
+
+    private void ensureInventoryRecord(ProductVariant variant) {
+        if (inventoryRepository.findByVariantId(variant.getId()).isEmpty()) {
+            Inventory inventory = new Inventory();
+            inventory.setVariant(variant);
+            inventoryRepository.save(inventory);
+        }
     }
 }

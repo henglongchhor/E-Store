@@ -9,3 +9,13 @@ spring:
     hibernate:
       ddl-auto: update
     show-sql: true
+  mvc:
+    pathmatch:
+      matching-strategy: ant_path_matcher
+  server:
+    port: ${PORT:8080}
+estore:
+  security:
+    enabled: ${ESTORE_SECURITY_ENABLED:false}
+  payment:
+    qr-code-url: ${PAYMENT_QR_CODE_URL:}
