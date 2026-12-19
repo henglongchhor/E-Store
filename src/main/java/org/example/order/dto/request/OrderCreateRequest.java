@@ -2,6 +2,7 @@ package org.example.order.dto.request;
 
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -18,4 +19,7 @@ public class OrderCreateRequest {
 
     @NotNull
     private PaymentMethod paymentMethod;
+
+    @Size(max = 50)
+    private String promotionCode;
 }

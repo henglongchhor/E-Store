@@ -19,7 +19,7 @@ public class RoleInitializer implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        List.of("ADMIN", "CASHIER", "CUSTOMER").forEach(name ->
+        List.of("ADMIN", "STAFF", "CASHIER", "CUSTOMER").forEach(name ->
                 roleRepository.findByName(name).orElseGet(() -> roleRepository.save(new Role(name))));
     }
 }

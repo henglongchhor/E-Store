@@ -59,6 +59,9 @@ public class Order {
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal discount = BigDecimal.ZERO;
 
+    @Column(name = "promotion_code", length = 50)
+    private String promotionCode;
+
     @Column(name = "delivery_fee", nullable = false, precision = 12, scale = 2)
     private BigDecimal deliveryFee = BigDecimal.ZERO;
 

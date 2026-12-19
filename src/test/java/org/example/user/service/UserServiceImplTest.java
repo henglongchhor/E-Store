@@ -2,6 +2,7 @@ package org.example.user.service;
 
 import org.example.role.entity.Role;
 import org.example.role.repository.RoleRepository;
+import org.example.audit.service.AuditLogService;
 import org.example.user.dto.request.UserCreateRequest;
 import org.example.user.dto.response.UserResponse;
 import org.example.user.entity.User;
@@ -25,12 +26,13 @@ class UserServiceImplTest {
         UserRepository userRepository = mock(UserRepository.class);
         RoleRepository roleRepository = mock(RoleRepository.class);
         PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
+        AuditLogService auditLogService = mock(AuditLogService.class);
         Role customerRole = new Role("CUSTOMER");
         when(userRepository.existsByEmailIgnoreCase("user@example.com")).thenReturn(false);
         when(roleRepository.findByName("CUSTOMER")).thenReturn(Optional.of(customerRole));
         when(passwordEncoder.encode("password123")).thenReturn("encoded-password");
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        UserServiceImpl service = new UserServiceImpl(userRepository, roleRepository, passwordEncoder);
+        UserServiceImpl service = new UserServiceImpl(userRepository, roleRepository, passwordEncoder, auditLogService);
         UserCreateRequest request = new UserCreateRequest();
         request.setFullName(" User Name ");
         request.setEmail(" USER@Example.com ");

@@ -20,6 +20,10 @@ import org.example.product.entity.ProductStatus;
 import org.example.product.entity.ProductVariant;
 import org.example.user.entity.User;
 import org.example.user.repository.UserRepository;
+import org.example.promotion.service.PromotionService;
+import org.example.warranty.service.WarrantyService;
+import org.example.notification.service.NotificationService;
+import org.example.audit.service.AuditLogService;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -43,6 +47,10 @@ class OrderServiceImplTest {
         InventoryRepository inventoryRepository = mock(InventoryRepository.class);
         StockAdjustmentRepository adjustmentRepository = mock(StockAdjustmentRepository.class);
         UserRepository userRepository = mock(UserRepository.class);
+        PromotionService promotionService = mock(PromotionService.class);
+        WarrantyService warrantyService = mock(WarrantyService.class);
+        NotificationService notificationService = mock(NotificationService.class);
+        AuditLogService auditLogService = mock(AuditLogService.class);
 
         User user = new User();
         user.setId(7L);
@@ -75,6 +83,8 @@ class OrderServiceImplTest {
                 .thenReturn(Optional.of(address));
         when(cartRepository.findByUserEmailIgnoreCase("customer@example.com")).thenReturn(Optional.of(cart));
         when(inventoryRepository.findByVariantIdForUpdate(9L)).thenReturn(Optional.of(inventory));
+        when(promotionService.discountFor("save", new BigDecimal("20.00")))
+                .thenReturn(new BigDecimal("3.00"));
         when(orderRepository.saveAndFlush(any(Order.class))).thenAnswer(invocation -> {
             Order order = invocation.getArgument(0);
             order.setId(25L);
@@ -86,14 +96,18 @@ class OrderServiceImplTest {
         OrderCreateRequest request = new OrderCreateRequest();
         request.setAddressId(3L);
         request.setPaymentMethod(PaymentMethod.CASH_ON_DELIVERY);
+        request.setPromotionCode("save");
         OrderServiceImpl service = new OrderServiceImpl(
                 orderRepository, historyRepository, cartRepository, addressRepository,
-                inventoryRepository, adjustmentRepository, userRepository);
+                inventoryRepository, adjustmentRepository, userRepository, promotionService, warrantyService,
+                notificationService, auditLogService);
 
         OrderResponse response = service.checkout("customer@example.com", request);
 
         assertEquals(OrderStatus.PENDING.name(), response.getStatus());
-        assertEquals(new BigDecimal("20.00"), response.getTotalAmount());
+        assertEquals(new BigDecimal("17.00"), response.getTotalAmount());
+        assertEquals(new BigDecimal("3.00"), response.getDiscount());
+        assertEquals("SAVE", response.getPromotionCode());
         assertEquals(3, inventory.getQuantity());
         assertEquals(0, cart.getItems().size());
         verify(adjustmentRepository).save(any());

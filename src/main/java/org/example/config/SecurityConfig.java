@@ -54,7 +54,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/auth/**", "/api/v1/users/register", "/v3/api-docs/**",
                                 "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/products/**", "/api/v1/categories/**",
-                                "/api/v1/brands/**").permitAll()
+                                "/api/v1/brands/**", "/api/v1/promotions/active",
+                                "/api/v1/promotions/validate").permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();

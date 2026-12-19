@@ -1,6 +1,7 @@
 package org.example.order.service;
 
 import lombok.RequiredArgsConstructor;
+import org.example.audit.service.AuditLogService;
 import org.example.address.entity.Address;
 import org.example.address.repository.AddressRepository;
 import org.example.cart.entity.Cart;
@@ -25,10 +26,13 @@ import org.example.order.repository.OrderStatusHistoryRepository;
 import org.example.payment.entity.Payment;
 import org.example.payment.entity.PaymentMethod;
 import org.example.payment.entity.PaymentStatus;
+import org.example.notification.service.NotificationService;
+import org.example.promotion.service.PromotionService;
 import org.example.product.entity.ProductStatus;
 import org.example.product.entity.ProductVariant;
 import org.example.user.entity.User;
 import org.example.user.repository.UserRepository;
+import org.example.warranty.service.WarrantyService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -55,6 +59,10 @@ public class OrderServiceImpl implements OrderService {
     private final InventoryRepository inventoryRepository;
     private final StockAdjustmentRepository adjustmentRepository;
     private final UserRepository userRepository;
+    private final PromotionService promotionService;
+    private final WarrantyService warrantyService;
+    private final NotificationService notificationService;
+    private final AuditLogService auditLogService;
 
     @Value("${estore.payment.qr-code-url:}")
     private String qrCodeUrl;
@@ -126,7 +134,11 @@ public class OrderServiceImpl implements OrderService {
             adjustmentRepository.save(adjustment);
         }
         order.setSubtotal(subtotal);
-        order.setTotalAmount(subtotal);
+        BigDecimal discount = promotionService.discountFor(request.getPromotionCode(), subtotal);
+        order.setDiscount(discount);
+        order.setPromotionCode(request.getPromotionCode() == null || request.getPromotionCode().isBlank()
+                ? null : request.getPromotionCode().trim().toUpperCase(Locale.ROOT));
+        order.setTotalAmount(subtotal.subtract(discount).add(order.getDeliveryFee()));
 
         Payment payment = new Payment();
         payment.setOrder(order);
@@ -141,6 +153,10 @@ public class OrderServiceImpl implements OrderService {
         addHistory(order, OrderStatus.PENDING, "Order placed");
 
         Order saved = orderRepository.saveAndFlush(order);
+        warrantyService.createForOrder(saved.getId());
+        notificationService.notifyUser(user.getId(), "Order placed",
+                "Your order " + saved.getOrderNumber() + " has been placed.");
+        auditLogService.record(email, "ORDER_CREATED", "Order", saved.getId(), saved.getOrderNumber());
         cart.getItems().clear();
         cartRepository.save(cart);
         return toResponse(saved);
@@ -168,7 +184,11 @@ public class OrderServiceImpl implements OrderService {
         }
         User actor = order.getUser();
         cancelOrder(order, actor, "Cancelled by customer");
-        return toResponse(orderRepository.saveAndFlush(order));
+        Order saved = orderRepository.saveAndFlush(order);
+        auditLogService.record(email, "ORDER_CANCELLED", "Order", saved.getId(), saved.getOrderNumber());
+        notificationService.notifyUser(actor.getId(), "Order cancelled",
+                "Your order " + saved.getOrderNumber() + " was cancelled.");
+        return toResponse(saved);
     }
 
     @Override
@@ -197,7 +217,12 @@ public class OrderServiceImpl implements OrderService {
             order.setOrderStatus(targetStatus);
             addHistory(order, targetStatus, request.getNote());
         }
-        return toResponse(orderRepository.saveAndFlush(order));
+        if (targetStatus == OrderStatus.DELIVERED) warrantyService.activateForOrder(orderId);
+        Order saved = orderRepository.saveAndFlush(order);
+        auditLogService.record(actorEmail, "ORDER_STATUS_UPDATED", "Order", orderId, targetStatus.name());
+        notificationService.notifyUser(order.getUser().getId(), "Order status updated",
+                "Your order " + order.getOrderNumber() + " is now " + targetStatus.name() + ".");
+        return toResponse(saved);
     }
 
     private void cancelOrder(Order order, User actor, String note) {

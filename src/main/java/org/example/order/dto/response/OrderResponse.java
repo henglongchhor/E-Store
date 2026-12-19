@@ -22,6 +22,7 @@ public class OrderResponse {
     private List<OrderItemResponse> items;
     private BigDecimal subtotal;
     private BigDecimal discount;
+    private String promotionCode;
     private BigDecimal deliveryFee;
     private BigDecimal totalAmount;
     private String status;
@@ -39,6 +40,7 @@ public class OrderResponse {
                 .items(order.getItems().stream().map(OrderItemResponse::from).toList())
                 .subtotal(order.getSubtotal())
                 .discount(order.getDiscount())
+                .promotionCode(order.getPromotionCode())
                 .deliveryFee(order.getDeliveryFee())
                 .totalAmount(order.getTotalAmount())
                 .status(order.getOrderStatus().name())
