@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.example.common.exception.BadRequestException;
 import org.example.common.exception.DuplicateResourceException;
 import org.example.common.exception.ResourceNotFoundException;
+import org.example.audit.service.AuditLogService;
 import org.example.order.repository.OrderRepository;
 import org.example.order.entity.OrderStatus;
 import org.example.payment.dto.request.PaymentCreateRequest;
@@ -11,6 +12,7 @@ import org.example.payment.dto.response.PaymentResponse;
 import org.example.payment.entity.Payment;
 import org.example.payment.entity.PaymentStatus;
 import org.example.payment.repository.PaymentRepository;
+import org.example.user.entity.User;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,10 +24,11 @@ public class PaymentServiceImpl implements PaymentService {
 
     private final PaymentRepository paymentRepository;
     private final OrderRepository orderRepository;
+    private final AuditLogService auditLogService;
 
     @Override
     @Transactional
-    public PaymentResponse confirmPayment(Long orderId, PaymentCreateRequest request) {
+    public PaymentResponse confirmPayment(Long orderId, PaymentCreateRequest request, User actor) {
         String transactionId = request.getTransactionId().trim();
         orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order", "id", orderId));
@@ -43,6 +46,9 @@ public class PaymentServiceImpl implements PaymentService {
         payment.setTransactionId(transactionId);
         payment.setStatus(PaymentStatus.PAID);
         payment.setPaidAt(LocalDateTime.now());
-        return PaymentResponse.from(paymentRepository.save(payment));
+        Payment saved = paymentRepository.save(payment);
+        auditLogService.record(actor.getEmail(), "PAYMENT_CONFIRMED", "Payment", saved.getId(),
+                "Order " + orderId + " confirmed");
+        return PaymentResponse.from(saved);
     }
 }

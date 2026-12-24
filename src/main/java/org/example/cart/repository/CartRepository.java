@@ -8,7 +8,5 @@ import java.util.Optional;
 
 public interface CartRepository extends JpaRepository<Cart, Long> {
     @EntityGraph(attributePaths = {"items", "items.variant", "items.variant.product"})
-    Optional<Cart> findByUserEmailIgnoreCase(String email);
-
     Optional<Cart> findByUserId(Long userId);
 }

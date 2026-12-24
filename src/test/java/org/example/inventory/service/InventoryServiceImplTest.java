@@ -9,7 +9,6 @@ import org.example.product.entity.Product;
 import org.example.product.entity.ProductVariant;
 import org.example.product.repository.ProductVariantRepository;
 import org.example.user.entity.User;
-import org.example.user.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 
 import java.util.Optional;
@@ -27,7 +26,6 @@ class InventoryServiceImplTest {
         InventoryRepository inventoryRepository = mock(InventoryRepository.class);
         StockAdjustmentRepository adjustmentRepository = mock(StockAdjustmentRepository.class);
         ProductVariantRepository variantRepository = mock(ProductVariantRepository.class);
-        UserRepository userRepository = mock(UserRepository.class);
         ProductVariant variant = new ProductVariant();
         variant.setId(4L);
         Product product = new Product();
@@ -39,7 +37,6 @@ class InventoryServiceImplTest {
         User user = new User();
         user.setEmail("admin@example.com");
         when(variantRepository.findById(4L)).thenReturn(Optional.of(variant));
-        when(userRepository.findByEmailIgnoreCase("admin@example.com")).thenReturn(Optional.of(user));
         when(inventoryRepository.findByVariantIdForUpdate(4L)).thenReturn(Optional.of(inventory));
         when(inventoryRepository.save(inventory)).thenReturn(inventory);
 
@@ -49,10 +46,13 @@ class InventoryServiceImplTest {
         request.setType(StockAdjustmentType.INCREASE);
 
         var response = new InventoryServiceImpl(
-                inventoryRepository, adjustmentRepository, variantRepository, userRepository)
-                .adjust("admin@example.com", request);
+                inventoryRepository, adjustmentRepository, variantRepository)
+                .adjust(user, request);
 
         assertEquals(9, response.getQuantity());
-        verify(adjustmentRepository).save(any());
+        var adjustment = org.mockito.ArgumentCaptor.forClass(
+                org.example.inventory.entity.StockAdjustment.class);
+        verify(adjustmentRepository).save(adjustment.capture());
+        assertEquals(user, adjustment.getValue().getCreatedBy());
     }
 }

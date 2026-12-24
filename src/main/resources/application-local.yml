@@ -1,0 +1,3 @@
+estore:
+  security:
+    enabled: ${ESTORE_SECURITY_ENABLED:false}

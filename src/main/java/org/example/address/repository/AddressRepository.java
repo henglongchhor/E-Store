@@ -7,9 +7,9 @@ import java.util.List;
 import java.util.Optional;
 
 public interface AddressRepository extends JpaRepository<Address, Long> {
-    List<Address> findByUserEmailIgnoreCaseOrderByIsDefaultDescIdAsc(String email);
+    List<Address> findByUserIdOrderByIsDefaultDescIdAsc(Long userId);
 
-    Optional<Address> findByIdAndUserEmailIgnoreCase(Long id, String email);
+    Optional<Address> findByIdAndUserId(Long id, Long userId);
 
     boolean existsByUserId(Long userId);
 }

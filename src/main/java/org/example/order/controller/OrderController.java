@@ -11,6 +11,7 @@ import org.example.order.dto.request.OrderCreateRequest;
 import org.example.order.dto.request.OrderStatusUpdateRequest;
 import org.example.order.dto.response.OrderResponse;
 import org.example.order.service.OrderService;
+import org.example.user.service.CurrentUserResolver;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -35,12 +36,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class OrderController {
 
     private final OrderService orderService;
+    private final CurrentUserResolver currentUserResolver;
 
     @PostMapping("/checkout")
     public ResponseEntity<ApiResponse<OrderResponse>> checkout(
             Authentication authentication, @Valid @RequestBody OrderCreateRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.created(
-                "Order placed successfully", orderService.checkout(authentication.getName(), request)));
+                "Order placed successfully", orderService.checkout(currentUserResolver.resolve(authentication), request)));
     }
 
     @GetMapping("/me")
@@ -49,21 +51,21 @@ public class OrderController {
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
         return ResponseEntity.ok(ApiResponse.ok("Orders retrieved successfully",
-                orderService.getMine(authentication.getName(), pageRequest(page, size))));
+                orderService.getMine(currentUserResolver.resolve(authentication), pageRequest(page, size))));
     }
 
     @GetMapping("/me/{orderId}")
     public ResponseEntity<ApiResponse<OrderResponse>> getMineById(
             Authentication authentication, @PathVariable @Positive Long orderId) {
         return ResponseEntity.ok(ApiResponse.ok("Order retrieved successfully",
-                orderService.getMineById(authentication.getName(), orderId)));
+                orderService.getMineById(currentUserResolver.resolve(authentication), orderId)));
     }
 
     @PostMapping("/me/{orderId}/cancel")
     public ResponseEntity<ApiResponse<OrderResponse>> cancelMine(
             Authentication authentication, @PathVariable @Positive Long orderId) {
         return ResponseEntity.ok(ApiResponse.ok("Order cancelled successfully",
-                orderService.cancelMine(authentication.getName(), orderId)));
+                orderService.cancelMine(currentUserResolver.resolve(authentication), orderId)));
     }
 
     @GetMapping("/admin")
@@ -82,7 +84,7 @@ public class OrderController {
             @PathVariable @Positive Long orderId,
             @Valid @RequestBody OrderStatusUpdateRequest request) {
         return ResponseEntity.ok(ApiResponse.ok("Order status updated successfully",
-                orderService.updateStatus(orderId, authentication.getName(), request)));
+                orderService.updateStatus(orderId, currentUserResolver.resolve(authentication), request)));
     }
 
     private PageRequest pageRequest(int page, int size) {

@@ -9,6 +9,7 @@ import org.example.user.entity.User;
 import org.example.user.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.Optional;
 
@@ -32,7 +33,8 @@ class UserServiceImplTest {
         when(roleRepository.findByName("CUSTOMER")).thenReturn(Optional.of(customerRole));
         when(passwordEncoder.encode("password123")).thenReturn("encoded-password");
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        UserServiceImpl service = new UserServiceImpl(userRepository, roleRepository, passwordEncoder, auditLogService);
+        UserServiceImpl service = new UserServiceImpl(
+                userRepository, roleRepository, passwordEncoder, auditLogService, mock(TransactionTemplate.class));
         UserCreateRequest request = new UserCreateRequest();
         request.setFullName(" User Name ");
         request.setEmail(" USER@Example.com ");

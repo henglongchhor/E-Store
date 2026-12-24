@@ -9,6 +9,7 @@ import org.example.notification.service.NotificationService;
 import org.example.order.entity.Order;
 import org.example.order.entity.OrderItem;
 import org.example.order.repository.OrderRepository;
+import org.example.user.entity.User;
 import org.example.warranty.dto.WarrantyClaimRequest;
 import org.example.warranty.dto.WarrantyResponse;
 import org.example.warranty.entity.Warranty;
@@ -61,12 +62,12 @@ public class WarrantyServiceImpl implements WarrantyService {
         }
     }
 
-    @Override public Page<WarrantyResponse> getMine(String email, Pageable pageable) {
-        return repository.findByUserEmailIgnoreCase(email, pageable).map(WarrantyResponse::from);
+    @Override public Page<WarrantyResponse> getMine(User user, Pageable pageable) {
+        return repository.findByUserId(user.getId(), pageable).map(WarrantyResponse::from);
     }
 
-    @Override public WarrantyResponse lookupMineBySerial(String email, String serial) {
-        Warranty warranty = repository.findBySerialNumberIgnoreCaseAndUserEmailIgnoreCase(serial.trim(), email)
+    @Override public WarrantyResponse lookupMineBySerial(User user, String serial) {
+        Warranty warranty = repository.findBySerialNumberIgnoreCaseAndUserId(serial.trim(), user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Warranty", "serialNumber", serial));
         return WarrantyResponse.from(warranty);
     }
@@ -76,7 +77,7 @@ public class WarrantyServiceImpl implements WarrantyService {
     }
 
     @Override @Transactional
-    public WarrantyResponse assignSerial(String actor, Long id, String serial) {
+    public WarrantyResponse assignSerial(User actor, Long id, String serial) {
         Warranty warranty = repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Warranty", "id", id));
         String normalized = serial.trim().toUpperCase(java.util.Locale.ROOT);
@@ -86,13 +87,13 @@ public class WarrantyServiceImpl implements WarrantyService {
             throw new BadRequestException("A serial number cannot be changed after assignment");
         warranty.setSerialNumber(normalized);
         Warranty saved = repository.saveAndFlush(warranty);
-        auditLogService.record(actor, "WARRANTY_SERIAL_ASSIGNED", "Warranty", id, normalized);
+        auditLogService.record(actor.getEmail(), "WARRANTY_SERIAL_ASSIGNED", "Warranty", id, normalized);
         return WarrantyResponse.from(saved);
     }
 
     @Override @Transactional
-    public WarrantyResponse claim(String email, Long id, WarrantyClaimRequest request) {
-        Warranty warranty = repository.findByIdAndUserEmailIgnoreCase(id, email)
+    public WarrantyResponse claim(User user, Long id, WarrantyClaimRequest request) {
+        Warranty warranty = repository.findByIdAndUserId(id, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Warranty", "id", id));
         if (warranty.getStatus() != WarrantyStatus.ACTIVE || warranty.getExpiresAt() == null
                 || warranty.getExpiresAt().isBefore(LocalDate.now()))
@@ -104,12 +105,12 @@ public class WarrantyServiceImpl implements WarrantyService {
         Warranty saved = repository.saveAndFlush(warranty);
         notificationService.notifyUser(warranty.getUser().getId(), "Warranty claim received",
                 "Your warranty claim for serial " + warranty.getSerialNumber() + " is under review.");
-        auditLogService.record(email, "WARRANTY_CLAIM_REQUESTED", "Warranty", id, request.getNote().trim());
+        auditLogService.record(user.getEmail(), "WARRANTY_CLAIM_REQUESTED", "Warranty", id, request.getNote().trim());
         return WarrantyResponse.from(saved);
     }
 
     @Override @Transactional
-    public WarrantyResponse decideClaim(String actor, Long id, boolean approve, WarrantyClaimRequest request) {
+    public WarrantyResponse decideClaim(User actor, Long id, boolean approve, WarrantyClaimRequest request) {
         Warranty warranty = repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Warranty", "id", id));
         if (warranty.getStatus() != WarrantyStatus.CLAIM_REQUESTED)
@@ -121,7 +122,7 @@ public class WarrantyServiceImpl implements WarrantyService {
         String decision = approve ? "approved" : "rejected";
         notificationService.notifyUser(warranty.getUser().getId(), "Warranty claim " + decision,
                 "Your warranty claim for serial " + warranty.getSerialNumber() + " was " + decision + ".");
-        auditLogService.record(actor, "WARRANTY_CLAIM_" + (approve ? "APPROVED" : "REJECTED"),
+        auditLogService.record(actor.getEmail(), "WARRANTY_CLAIM_" + (approve ? "APPROVED" : "REJECTED"),
                 "Warranty", id, request.getNote());
         return WarrantyResponse.from(saved);
     }

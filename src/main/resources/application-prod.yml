@@ -1,0 +1,43 @@
+spring:
+  docker:
+    compose:
+      enabled: false
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI}
+          audiences: ${KEYCLOAK_API_AUDIENCE:estore-api}
+  datasource:
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${POSTGRES_DB}
+    username: ${POSTGRES_USER}
+    password: ${POSTGRES_PASSWORD}
+    hikari:
+      data-source-properties:
+        sslmode: ${DB_SSLMODE:verify-full}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+
+estore:
+  security:
+    enabled: ${ESTORE_SECURITY_ENABLED:true}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+        add-additional-paths: true
+      group:
+        readiness:
+          include: readinessState,db
+
+server:
+  forward-headers-strategy: framework

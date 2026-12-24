@@ -13,7 +13,7 @@ import org.example.common.exception.ResourceNotFoundException;
 import org.example.product.entity.ProductStatus;
 import org.example.product.entity.ProductVariant;
 import org.example.product.repository.ProductVariantRepository;
-import org.example.user.repository.UserRepository;
+import org.example.user.entity.User;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,11 +28,9 @@ public class CartServiceImpl implements CartService {
     private final CartRepository cartRepository;
     private final CartItemRepository cartItemRepository;
     private final ProductVariantRepository variantRepository;
-    private final UserRepository userRepository;
-
     @Override
-    public CartResponse getCart(String email) {
-        return cartRepository.findByUserEmailIgnoreCase(email)
+    public CartResponse getCart(User user) {
+        return cartRepository.findByUserId(user.getId())
                 .map(this::toResponse)
                 .orElseGet(() -> CartResponse.builder()
                         .items(new ArrayList<>()).subtotal(BigDecimal.ZERO).totalQuantity(0).build());
@@ -40,9 +38,9 @@ public class CartServiceImpl implements CartService {
 
     @Override
     @Transactional
-    public CartResponse addItem(String email, CartItemRequest request) {
+    public CartResponse addItem(User user, CartItemRequest request) {
         ProductVariant variant = loadAvailableVariant(request.getVariantId());
-        Cart cart = loadOrCreateCart(email);
+        Cart cart = loadOrCreateCart(user);
         CartItem item = cartItemRepository.findByCartIdAndVariantId(cart.getId(), variant.getId())
                 .orElseGet(() -> {
                     CartItem created = new CartItem();
@@ -62,11 +60,11 @@ public class CartServiceImpl implements CartService {
 
     @Override
     @Transactional
-    public CartResponse updateItem(String email, Long variantId, int quantity) {
+    public CartResponse updateItem(User user, Long variantId, int quantity) {
         if (quantity < 1) {
             throw new BadRequestException("Cart item quantity must be greater than zero");
         }
-        Cart cart = loadCart(email);
+        Cart cart = loadCart(user);
         CartItem item = cartItemRepository.findByCartIdAndVariantId(cart.getId(), variantId)
                 .orElseThrow(() -> new ResourceNotFoundException("CartItem", "variantId", variantId));
         item.setQuantity(quantity);
@@ -75,27 +73,25 @@ public class CartServiceImpl implements CartService {
 
     @Override
     @Transactional
-    public CartResponse removeItem(String email, Long variantId) {
-        Cart cart = loadCart(email);
+    public CartResponse removeItem(User user, Long variantId) {
+        Cart cart = loadCart(user);
         CartItem item = cartItemRepository.findByCartIdAndVariantId(cart.getId(), variantId)
                 .orElseThrow(() -> new ResourceNotFoundException("CartItem", "variantId", variantId));
         cart.removeItem(item);
         return toResponse(cart);
     }
 
-    private Cart loadOrCreateCart(String email) {
-        return cartRepository.findByUserEmailIgnoreCase(email).orElseGet(() -> {
-            var user = userRepository.findByEmailIgnoreCase(email)
-                    .orElseThrow(() -> new ResourceNotFoundException("User", "email", email));
+    private Cart loadOrCreateCart(User user) {
+        return cartRepository.findByUserId(user.getId()).orElseGet(() -> {
             Cart cart = new Cart();
             cart.setUser(user);
             return cartRepository.save(cart);
         });
     }
 
-    private Cart loadCart(String email) {
-        return cartRepository.findByUserEmailIgnoreCase(email)
-                .orElseThrow(() -> new ResourceNotFoundException("Cart", "user", email));
+    private Cart loadCart(User user) {
+        return cartRepository.findByUserId(user.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Cart", "user", user.getId()));
     }
 
     private ProductVariant loadAvailableVariant(Long variantId) {

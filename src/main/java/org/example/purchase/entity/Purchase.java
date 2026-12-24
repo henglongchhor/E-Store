@@ -45,6 +45,12 @@ public class Purchase {
     @Column(name = "purchase_number", nullable = false, unique = true, length = 50)
     private String purchaseNumber;
 
+    @Column(name = "idempotency_key", unique = true, length = 100)
+    private String idempotencyKey;
+
+    @Column(name = "request_fingerprint", length = 64)
+    private String requestFingerprint;
+
     @Column(name = "total_amount", nullable = false, precision = 12, scale = 2)
     private BigDecimal totalAmount;
 

@@ -31,7 +31,6 @@ import org.example.promotion.service.PromotionService;
 import org.example.product.entity.ProductStatus;
 import org.example.product.entity.ProductVariant;
 import org.example.user.entity.User;
-import org.example.user.repository.UserRepository;
 import org.example.warranty.service.WarrantyService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
@@ -58,7 +57,6 @@ public class OrderServiceImpl implements OrderService {
     private final AddressRepository addressRepository;
     private final InventoryRepository inventoryRepository;
     private final StockAdjustmentRepository adjustmentRepository;
-    private final UserRepository userRepository;
     private final PromotionService promotionService;
     private final WarrantyService warrantyService;
     private final NotificationService notificationService;
@@ -69,17 +67,15 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     @Transactional
-    public OrderResponse checkout(String email, OrderCreateRequest request) {
+    public OrderResponse checkout(User user, OrderCreateRequest request) {
         if (request.getPaymentMethod() == PaymentMethod.BANK_QR
                 && (qrCodeUrl == null || qrCodeUrl.isBlank())) {
             throw new BadRequestException("QR payment is not configured for this store");
         }
 
-        User user = userRepository.findByEmailIgnoreCase(email)
-                .orElseThrow(() -> new ResourceNotFoundException("User", "email", email));
-        Address address = addressRepository.findByIdAndUserEmailIgnoreCase(request.getAddressId(), email)
+        Address address = addressRepository.findByIdAndUserId(request.getAddressId(), user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Address", "id", request.getAddressId()));
-        Cart cart = cartRepository.findByUserEmailIgnoreCase(email)
+        Cart cart = cartRepository.findByUserId(user.getId())
                 .orElseThrow(() -> new BadRequestException("Your cart is empty"));
         if (cart.getItems().isEmpty()) {
             throw new BadRequestException("Your cart is empty");
@@ -156,36 +152,33 @@ public class OrderServiceImpl implements OrderService {
         warrantyService.createForOrder(saved.getId());
         notificationService.notifyUser(user.getId(), "Order placed",
                 "Your order " + saved.getOrderNumber() + " has been placed.");
-        auditLogService.record(email, "ORDER_CREATED", "Order", saved.getId(), saved.getOrderNumber());
+        auditLogService.record(user.getEmail(), "ORDER_CREATED", "Order", saved.getId(), saved.getOrderNumber());
         cart.getItems().clear();
         cartRepository.save(cart);
         return toResponse(saved);
     }
 
     @Override
-    public Page<OrderResponse> getMine(String email, Pageable pageable) {
-        return toResponses(orderRepository.findByUserEmailIgnoreCase(email, pageable));
+    public Page<OrderResponse> getMine(User user, Pageable pageable) {
+        return toResponses(orderRepository.findByUserId(user.getId(), pageable));
     }
 
     @Override
-    public OrderResponse getMineById(String email, Long orderId) {
-        Order order = orderRepository.findByIdAndUserEmailIgnoreCase(orderId, email)
+    public OrderResponse getMineById(User user, Long orderId) {
+        Order order = orderRepository.findByIdAndUserId(orderId, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Order", "id", orderId));
         return toResponse(order);
     }
 
     @Override
     @Transactional
-    public OrderResponse cancelMine(String email, Long orderId) {
-        Order order = orderRepository.findByIdForUpdate(orderId)
+    public OrderResponse cancelMine(User user, Long orderId) {
+        Order order = orderRepository.findByIdAndUserIdForUpdate(orderId, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Order", "id", orderId));
-        if (!order.getUser().getEmail().equalsIgnoreCase(email)) {
-            throw new ResourceNotFoundException("Order", "id", orderId);
-        }
         User actor = order.getUser();
         cancelOrder(order, actor, "Cancelled by customer");
         Order saved = orderRepository.saveAndFlush(order);
-        auditLogService.record(email, "ORDER_CANCELLED", "Order", saved.getId(), saved.getOrderNumber());
+        auditLogService.record(user.getEmail(), "ORDER_CANCELLED", "Order", saved.getId(), saved.getOrderNumber());
         notificationService.notifyUser(actor.getId(), "Order cancelled",
                 "Your order " + saved.getOrderNumber() + " was cancelled.");
         return toResponse(saved);
@@ -198,11 +191,9 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     @Transactional
-    public OrderResponse updateStatus(Long orderId, String actorEmail, OrderStatusUpdateRequest request) {
+    public OrderResponse updateStatus(Long orderId, User actor, OrderStatusUpdateRequest request) {
         Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order", "id", orderId));
-        User actor = userRepository.findByEmailIgnoreCase(actorEmail)
-                .orElseThrow(() -> new ResourceNotFoundException("User", "email", actorEmail));
         OrderStatus targetStatus = request.getStatus();
         if (targetStatus == OrderStatus.CANCELLED) {
             cancelOrder(order, actor, normalizedNote(request.getNote(), "Cancelled by administrator"));
@@ -219,7 +210,7 @@ public class OrderServiceImpl implements OrderService {
         }
         if (targetStatus == OrderStatus.DELIVERED) warrantyService.activateForOrder(orderId);
         Order saved = orderRepository.saveAndFlush(order);
-        auditLogService.record(actorEmail, "ORDER_STATUS_UPDATED", "Order", orderId, targetStatus.name());
+        auditLogService.record(actor.getEmail(), "ORDER_STATUS_UPDATED", "Order", orderId, targetStatus.name());
         notificationService.notifyUser(order.getUser().getId(), "Order status updated",
                 "Your order " + order.getOrderNumber() + " is now " + targetStatus.name() + ".");
         return toResponse(saved);
@@ -228,7 +219,7 @@ public class OrderServiceImpl implements OrderService {
     private void cancelOrder(Order order, User actor, String note) {
         OrderStatus current = order.getOrderStatus();
         if (current != OrderStatus.PENDING && current != OrderStatus.CONFIRMED
-                && current != OrderStatus.PROCESSING) {
+                && current != OrderStatus.PREPARING && current != OrderStatus.PROCESSING) {
             throw new BadRequestException("This order can no longer be cancelled");
         }
         if (order.getPayment() != null && order.getPayment().getStatus() == PaymentStatus.PAID) {
@@ -262,8 +253,10 @@ public class OrderServiceImpl implements OrderService {
     private void validateTransition(OrderStatus current, OrderStatus next) {
         boolean valid = switch (current) {
             case PENDING -> next == OrderStatus.CONFIRMED;
-            case CONFIRMED -> next == OrderStatus.PROCESSING;
-            case PROCESSING -> next == OrderStatus.SHIPPED;
+            case CONFIRMED -> next == OrderStatus.PREPARING || next == OrderStatus.PROCESSING;
+            case PREPARING -> next == OrderStatus.SHIPPING;
+            case PROCESSING -> next == OrderStatus.SHIPPING || next == OrderStatus.SHIPPED;
+            case SHIPPING -> next == OrderStatus.DELIVERED;
             case SHIPPED -> next == OrderStatus.DELIVERED;
             case DELIVERED, CANCELLED -> false;
         };

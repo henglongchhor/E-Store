@@ -40,10 +40,13 @@ public class User {
     @Column(nullable = false, unique = true, length = 150)
     private String email;
 
+    @Column(name = "keycloak_id", unique = true, length = 255)
+    private String keycloakId;
+
     @Column(length = 20)
     private String phone;
 
-    @Column(nullable = false)
+    @Column(nullable = true)
     private String password;
 
     @Column(name = "profile_image", columnDefinition = "TEXT")
