@@ -1,7 +1,9 @@
 package org.example.purchase.service;
 
 import lombok.RequiredArgsConstructor;
+import org.example.audit.service.AuditLogService;
 import org.example.common.exception.BadRequestException;
+import org.example.common.exception.DuplicateResourceException;
 import org.example.common.exception.ResourceNotFoundException;
 import org.example.inventory.entity.Inventory;
 import org.example.inventory.entity.StockAdjustment;
@@ -18,14 +20,19 @@ import org.example.purchase.entity.PurchaseItem;
 import org.example.purchase.repository.PurchaseRepository;
 import org.example.supplier.entity.SupplierStatus;
 import org.example.supplier.repository.SupplierRepository;
-import org.example.user.repository.UserRepository;
+import org.example.user.entity.User;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -37,18 +44,27 @@ public class PurchaseServiceImpl implements PurchaseService {
     private final ProductVariantRepository variantRepository;
     private final InventoryRepository inventoryRepository;
     private final StockAdjustmentRepository adjustmentRepository;
-    private final UserRepository userRepository;
+    private final AuditLogService auditLogService;
 
     @Override
     @Transactional
-    public PurchaseResponse receive(String actorEmail, PurchaseCreateRequest request) {
-        var supplier = supplierRepository.findById(request.getSupplierId())
+    public PurchaseResponse receive(User actor, PurchaseCreateRequest request, String rawIdempotencyKey) {
+        String idempotencyKey = normalizeIdempotencyKey(rawIdempotencyKey);
+        String requestFingerprint = fingerprint(request);
+        var existing = purchaseRepository.findByIdempotencyKey(idempotencyKey);
+        if (existing.isPresent()) {
+            return existingPurchase(existing.get(), idempotencyKey, requestFingerprint);
+        }
+
+        var supplier = supplierRepository.findByIdForUpdate(request.getSupplierId())
                 .orElseThrow(() -> new ResourceNotFoundException("Supplier", "id", request.getSupplierId()));
+        existing = purchaseRepository.findByIdempotencyKey(idempotencyKey);
+        if (existing.isPresent()) {
+            return existingPurchase(existing.get(), idempotencyKey, requestFingerprint);
+        }
         if (supplier.getStatus() != SupplierStatus.ACTIVE) {
             throw new BadRequestException("Cannot receive stock from an inactive supplier");
         }
-        var actor = userRepository.findByEmailIgnoreCase(actorEmail)
-                .orElseThrow(() -> new ResourceNotFoundException("User", "email", actorEmail));
         if (request.getItems().stream().map(PurchaseItemRequest::getVariantId).distinct().count()
                 != request.getItems().size()) {
             throw new BadRequestException("A product variant may only appear once per purchase");
@@ -57,6 +73,8 @@ public class PurchaseServiceImpl implements PurchaseService {
         Purchase purchase = new Purchase();
         purchase.setSupplier(supplier);
         purchase.setCreatedBy(actor);
+        purchase.setIdempotencyKey(idempotencyKey);
+        purchase.setRequestFingerprint(requestFingerprint);
         purchase.setPurchaseNumber("PO-" + UUID.randomUUID().toString().replace("-", "")
                 .substring(0, 12).toUpperCase());
         BigDecimal total = BigDecimal.ZERO;
@@ -106,7 +124,49 @@ public class PurchaseServiceImpl implements PurchaseService {
             adjustmentRepository.save(adjustment);
         }
         purchase.setTotalAmount(total);
-        return PurchaseResponse.from(purchaseRepository.saveAndFlush(purchase));
+        Purchase saved = purchaseRepository.saveAndFlush(purchase);
+        auditLogService.record(actor.getEmail(), "PURCHASE_RECEIVED", "Purchase", saved.getId(),
+                saved.getPurchaseNumber());
+        return PurchaseResponse.from(saved);
+    }
+
+    private PurchaseResponse existingPurchase(Purchase purchase, String key, String fingerprint) {
+        if (!fingerprint.equals(purchase.getRequestFingerprint())) {
+            throw new DuplicateResourceException("Purchase", "Idempotency-Key", key);
+        }
+        return PurchaseResponse.from(purchase);
+    }
+
+    private String normalizeIdempotencyKey(String key) {
+        if (key == null || key.isBlank()) {
+            throw new BadRequestException("Idempotency-Key header is required");
+        }
+        String normalized = key.trim();
+        if (normalized.length() > 100) {
+            throw new BadRequestException("Idempotency-Key must not exceed 100 characters");
+        }
+        return normalized;
+    }
+
+    private String fingerprint(PurchaseCreateRequest request) {
+        if (request == null || request.getSupplierId() == null
+                || request.getItems() == null || request.getItems().isEmpty()
+                || request.getItems().stream().anyMatch(item -> item == null
+                || item.getVariantId() == null || item.getQuantity() == null || item.getCostPrice() == null)) {
+            throw new BadRequestException("A supplier and valid purchase items are required");
+        }
+        String canonicalRequest = request.getSupplierId() + "\n" + request.getItems().stream()
+                .sorted(Comparator.comparing(PurchaseItemRequest::getVariantId))
+                .map(item -> item.getVariantId() + ":" + item.getQuantity() + ":"
+                        + item.getCostPrice().stripTrailingZeros().toPlainString())
+                .collect(Collectors.joining("\n"));
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(canonicalRequest.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 is unavailable", ex);
+        }
     }
 
     @Override

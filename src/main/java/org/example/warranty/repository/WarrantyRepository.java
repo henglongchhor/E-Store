@@ -10,8 +10,9 @@ import java.util.Optional;
 
 public interface WarrantyRepository extends JpaRepository<Warranty, Long> {
     List<Warranty> findByOrderId(Long orderId);
-    Page<Warranty> findByUserEmailIgnoreCase(String email, Pageable pageable);
-    Optional<Warranty> findByIdAndUserEmailIgnoreCase(Long id, String email);
-    Optional<Warranty> findBySerialNumberIgnoreCaseAndUserEmailIgnoreCase(String serial, String email);
+    Page<Warranty> findByUserId(Long userId, Pageable pageable);
+    Optional<Warranty> findByIdAndUserId(Long id, Long userId);
+    Optional<Warranty> findBySerialNumberIgnoreCaseAndUserId(String serial, Long userId);
+
     Optional<Warranty> findBySerialNumberIgnoreCase(String serial);
 }

@@ -8,6 +8,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.Optional;
 
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
-    Page<Notification> findByUserEmailIgnoreCaseOrderByCreatedAtDesc(String email, Pageable pageable);
-    Optional<Notification> findByIdAndUserEmailIgnoreCase(Long id, String email);
+    Page<Notification> findByUserIdOrderByCreatedAtDesc(Long userId, Pageable pageable);
+    Optional<Notification> findByIdAndUserId(Long id, Long userId);
 }

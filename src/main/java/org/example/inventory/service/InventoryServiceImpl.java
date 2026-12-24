@@ -13,7 +13,7 @@ import org.example.inventory.entity.StockAdjustmentType;
 import org.example.inventory.repository.InventoryRepository;
 import org.example.inventory.repository.StockAdjustmentRepository;
 import org.example.product.repository.ProductVariantRepository;
-import org.example.user.repository.UserRepository;
+import org.example.user.entity.User;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,7 +27,6 @@ public class InventoryServiceImpl implements InventoryService {
     private final InventoryRepository inventoryRepository;
     private final StockAdjustmentRepository adjustmentRepository;
     private final ProductVariantRepository variantRepository;
-    private final UserRepository userRepository;
 
     @Override
     public List<InventoryResponse> getAll() {
@@ -57,12 +56,9 @@ public class InventoryServiceImpl implements InventoryService {
 
     @Override
     @Transactional
-    public InventoryResponse adjust(String email, StockAdjustmentRequest request) {
+    public InventoryResponse adjust(User user, StockAdjustmentRequest request) {
         var variant = variantRepository.findById(request.getVariantId())
                 .orElseThrow(() -> new ResourceNotFoundException("ProductVariant", "id", request.getVariantId()));
-        var user = userRepository.findByEmailIgnoreCase(email)
-                .orElseThrow(() -> new ResourceNotFoundException("User", "email", email));
-
         Inventory inventory = inventoryRepository.findByVariantIdForUpdate(variant.getId())
                 .orElseGet(() -> {
                     Inventory created = new Inventory();

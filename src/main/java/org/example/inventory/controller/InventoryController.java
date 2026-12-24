@@ -9,6 +9,7 @@ import org.example.inventory.dto.request.InventoryThresholdRequest;
 import org.example.inventory.dto.response.InventoryResponse;
 import org.example.inventory.dto.response.StockAdjustmentResponse;
 import org.example.inventory.service.InventoryService;
+import org.example.user.service.CurrentUserResolver;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -30,6 +31,7 @@ import java.util.List;
 public class InventoryController {
 
     private final InventoryService inventoryService;
+    private final CurrentUserResolver currentUserResolver;
 
     @GetMapping
     public ResponseEntity<ApiResponse<List<InventoryResponse>>> getAll() {
@@ -60,7 +62,7 @@ public class InventoryController {
     public ResponseEntity<ApiResponse<InventoryResponse>> adjust(
             Authentication authentication, @Valid @RequestBody StockAdjustmentRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.created(
-                "Stock adjusted successfully", inventoryService.adjust(authentication.getName(), request)));
+                "Stock adjusted successfully", inventoryService.adjust(currentUserResolver.resolve(authentication), request)));
     }
 
     @GetMapping("/adjustments")

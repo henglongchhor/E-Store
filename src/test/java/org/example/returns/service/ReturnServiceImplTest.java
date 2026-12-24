@@ -14,6 +14,7 @@ import org.example.returns.repository.ReturnItemRepository;
 import org.example.returns.repository.ReturnRepository;
 import org.example.user.entity.User;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Pageable;
 
 import java.util.Optional;
 
@@ -23,19 +24,36 @@ import static org.mockito.Mockito.*;
 
 class ReturnServiceImplTest {
     @Test
+    void listingReturnsIsScopedByLocalUserId() {
+        ReturnRepository repository = mock(ReturnRepository.class);
+        ReturnServiceImpl service = new ReturnServiceImpl(repository, mock(ReturnItemRepository.class),
+                mock(OrderRepository.class), mock(NotificationService.class), mock(AuditLogService.class));
+        User user = new User();
+        user.setId(8L);
+        when(repository.findByUserId(8L, Pageable.unpaged()))
+                .thenReturn(org.springframework.data.domain.Page.empty());
+
+        service.getMine(user, Pageable.unpaged());
+
+        verify(repository).findByUserId(8L, Pageable.unpaged());
+    }
+
+    @Test
     void returnMustBelongToDeliveredOrder() {
         OrderRepository orderRepository = mock(OrderRepository.class);
         ReturnServiceImpl service = new ReturnServiceImpl(mock(ReturnRepository.class),
                 mock(ReturnItemRepository.class), orderRepository,
                 mock(NotificationService.class), mock(AuditLogService.class));
+        User buyer = new User();
+        buyer.setId(8L);
         Order order = new Order();
         order.setOrderStatus(OrderStatus.PROCESSING);
-        when(orderRepository.findByIdAndUserEmailIgnoreCaseForUpdate(1L, "buyer@example.com"))
+        when(orderRepository.findByIdAndUserIdForUpdate(1L, 8L))
                 .thenReturn(Optional.of(order));
         ReturnCreateRequest request = new ReturnCreateRequest();
         request.setOrderId(1L);
 
-        assertThrows(BadRequestException.class, () -> service.create("buyer@example.com", request));
+        assertThrows(BadRequestException.class, () -> service.create(buyer, request));
     }
 
     @Test
@@ -48,6 +66,8 @@ class ReturnServiceImplTest {
         User user = new User();
         user.setId(8L);
         user.setEmail("buyer@example.com");
+        User staff = new User();
+        staff.setEmail("staff@example.com");
         Order order = new Order();
         order.setId(1L);
         order.setOrderNumber("ES-1");
@@ -61,7 +81,7 @@ class ReturnServiceImplTest {
         ReturnDecisionRequest note = new ReturnDecisionRequest();
         note.setNote("Paid at store");
 
-        var response = service.markRefundPaid("staff@example.com", 2L, note);
+        var response = service.markRefundPaid(staff, 2L, note);
 
         assertEquals(ReturnStatus.REFUNDED.name(), response.getStatus());
         assertNotNull(response.getRefundPaidAt());

@@ -11,8 +11,8 @@ import org.springframework.data.repository.query.Param;
 import java.util.Optional;
 
 public interface ReturnRepository extends JpaRepository<Return, Long> {
-    Page<Return> findByUserEmailIgnoreCase(String email, Pageable pageable);
-    Optional<Return> findByIdAndUserEmailIgnoreCase(Long id, String email);
+    Page<Return> findByUserId(Long userId, Pageable pageable);
+    Optional<Return> findByIdAndUserId(Long id, Long userId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from Return r where r.id = :id")

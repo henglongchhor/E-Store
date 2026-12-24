@@ -9,6 +9,7 @@ import org.example.audit.service.AuditLogService;
 import org.example.promotion.dto.PromotionRequest;
 import org.example.promotion.dto.PromotionResponse;
 import org.example.promotion.service.PromotionService;
+import org.example.user.service.CurrentUserResolver;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -26,6 +27,7 @@ import java.util.List;
 public class PromotionController {
     private final PromotionService service;
     private final AuditLogService auditLogService;
+    private final CurrentUserResolver currentUserResolver;
 
     @GetMapping("/validate")
     public ResponseEntity<ApiResponse<BigDecimal>> validate(@RequestParam String code,
@@ -52,32 +54,36 @@ public class PromotionController {
     @PostMapping @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<PromotionResponse>> create(Authentication auth,
             @Valid @RequestBody PromotionRequest request) {
+        String actorEmail = currentUserResolver.resolve(auth).getEmail();
         PromotionResponse result = service.create(request);
-        auditLogService.record(auth.getName(), "PROMOTION_CREATED", "Promotion", result.getId(), result.getCode());
+        auditLogService.record(actorEmail, "PROMOTION_CREATED", "Promotion", result.getId(), result.getCode());
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.created("Promotion created", result));
     }
 
     @PutMapping("/{id}") @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<PromotionResponse>> update(Authentication auth, @PathVariable @Positive Long id,
             @Valid @RequestBody PromotionRequest request) {
+        String actorEmail = currentUserResolver.resolve(auth).getEmail();
         PromotionResponse result = service.update(id, request);
-        auditLogService.record(auth.getName(), "PROMOTION_UPDATED", "Promotion", id, result.getCode());
+        auditLogService.record(actorEmail, "PROMOTION_UPDATED", "Promotion", id, result.getCode());
         return ResponseEntity.ok(ApiResponse.ok("Promotion updated", result));
     }
 
     @PatchMapping("/{id}/active") @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<PromotionResponse>> activate(Authentication auth, @PathVariable @Positive Long id,
             @RequestParam boolean active) {
+        String actorEmail = currentUserResolver.resolve(auth).getEmail();
         PromotionResponse result = service.setActive(id, active);
-        auditLogService.record(auth.getName(), active ? "PROMOTION_ACTIVATED" : "PROMOTION_DEACTIVATED",
+        auditLogService.record(actorEmail, active ? "PROMOTION_ACTIVATED" : "PROMOTION_DEACTIVATED",
                 "Promotion", id, result.getCode());
         return ResponseEntity.ok(ApiResponse.ok("Promotion activation updated", result));
     }
 
     @DeleteMapping("/{id}") @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Void>> delete(Authentication auth, @PathVariable @Positive Long id) {
+        String actorEmail = currentUserResolver.resolve(auth).getEmail();
         service.delete(id);
-        auditLogService.record(auth.getName(), "PROMOTION_DELETED", "Promotion", id, null);
+        auditLogService.record(actorEmail, "PROMOTION_DELETED", "Promotion", id, null);
         return ResponseEntity.ok(ApiResponse.ok("Promotion deleted", null));
     }
 }

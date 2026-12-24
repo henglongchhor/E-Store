@@ -4,16 +4,32 @@ All routes use the `/api/v1` prefix and JSON responses use the common `ApiRespon
 
 ## Local configuration
 
-Authentication is disabled by default for local development (`ESTORE_SECURITY_ENABLED=false`). In this mode, **all API routes are public**, including admin routes; use only on a trusted local machine and never expose this instance to a network or deploy it. Customer-specific cart, address, and order routes still need an authenticated user identity, so those workflows are unavailable until authentication is enabled.
+Security is enabled by default. To use the deliberately permissive development configuration, activate the `local` profile and set `ESTORE_SECURITY_ENABLED=false` (the included `.env.example` is for local development only). This makes every route public, including admin routes, so bind development services to loopback and never deploy the `local` profile. The `prod` profile rejects startup if security is disabled.
 
 Configure the PostgreSQL settings already used by `application.yml`, plus:
 
-- `ESTORE_SECURITY_ENABLED=true` to enable JWT authentication and ADMIN role checks.
-- `JWT_SECRET`: required only when security is enabled; Base64-encoded random key of at least 32 bytes.
-- `JWT_EXPIRATION_SECONDS`: token lifetime; defaults to `3600`.
+- `SPRING_PROFILES_ACTIVE=prod` for deployed instances; production database connection settings are mandatory and PostgreSQL TLS certificate/hostname verification defaults to `verify-full`.
+- `ESTORE_SECURITY_ENABLED=true`; security defaults on, and `prod` fails startup if explicitly disabled.
+- `KEYCLOAK_ISSUER_URI`: Keycloak realm issuer; defaults to `http://localhost:8180/realms/estore-realm`.
+- `KEYCLOAK_API_AUDIENCE`: API audience, defaults to `estore-api`. Configure Keycloak to include this audience in E-Store API access tokens; `estore-mobile` is the OAuth client, not the API audience.
+- `CORS_ALLOWED_ORIGINS`: comma-separated exact HTTPS origins for browser clients. Keep unset if no browser client is allowed; native Flutter requests do not require CORS.
+- `JWT_SECRET`: still required by the retained legacy login implementation when security is enabled; Base64-encoded key of at least 32 bytes. Tokens issued by that legacy endpoint are not accepted by the Keycloak resource server.
+- `JWT_EXPIRATION_SECONDS`: lifetime for tokens issued by the retained legacy login endpoint; defaults to `3600`.
 - `PAYMENT_QR_CODE_URL`: optional merchant QR image/data URL. `BANK_QR` checkout is rejected until configured.
 
-Registration creates customers only. After registering the first administrator, grant the `ADMIN` role out-of-band; the application does not expose a public role-assignment API. For example, after the application has initialized the role rows:
+Flutter should register and log in with the Keycloak realm, then send the returned access token as `Authorization: Bearer <access-token>` to this API. Keycloak realm roles are mapped to Spring authorities (`USER` to `ROLE_USER`, `ADMIN` to `ROLE_ADMIN`); configure these roles on the realm and include them in the access token's `realm_access.roles` claim. Protected API routes require one of `USER`, `ADMIN`, `STAFF`, or `CASHIER`, while existing admin-only method checks continue to require `ADMIN`. The existing auth and registration API code is retained during migration; it is not the Flutter authentication flow.
+
+Authenticated Keycloak users can initialize and manage their local E-Store profile through `POST /api/v1/users/me`, `GET /api/v1/users/me`, and `PATCH /api/v1/users/me`. Profile identity is linked by the verified token `sub` in `users.keycloak_id`; profile creation is idempotent and does not link existing records by email. New Keycloak-managed profiles have no local password and receive only the local `CUSTOMER` role association. `PATCH` accepts `phone` and `profileImage` only. Existing local registration and login endpoints remain during migration.
+
+API access tokens must have the configured audience (default `estore-api`) as well as the correct issuer. Configure an audience mapper/client scope in Keycloak and verify the access-token `aud` claim; the `estore-mobile` client identifier alone does not identify the API audience.
+
+## Database migrations
+
+Flyway owns schema changes. `src/main/resources/db/migration/V1__initial_schema.sql` creates the initial schema on an empty database; later migrations add Keycloak profile linkage, purchase idempotency, and current order statuses. Hibernate is configured with `ddl-auto: validate` so it checks mappings without changing tables.
+
+For a non-empty database without Flyway history, Flyway is configured to baseline it at version `1`; this records the existing schema as the initial version and does not run V1 against existing tables. The application then validates the schema against the entities. Back up existing databases before first startup and investigate any validation failure rather than changing the baseline version. New schema changes belong in new versioned files (for example, `V2__add_some_column.sql`); never edit a migration that has already run.
+
+The legacy `POST /users/register` endpoint creates local customer records only; its users are not linked to Keycloak. For Keycloak accounts, manage roles in the realm and grant `ADMIN` to the required administrator there. The application does not expose a public role-assignment API for its separate local user table. To grant the local `ADMIN` role after the application has initialized the role rows:
 
 ```sql
 INSERT INTO user_roles (user_id, role_id)
@@ -26,14 +42,16 @@ ON CONFLICT DO NOTHING;
 
 ## Customer checkout and order tracking
 
-1. `POST /users/register` with `fullName`, `email`, `password` and optional `phone`.
-2. `POST /auth/login` with `email` and `password`; use the returned bearer token.
+1. Register an account in the Keycloak `estore-realm` and log in there to receive an access token.
+2. Send that bearer token to `POST /users/me` to initialize the local E-Store profile. This must be done before using customer-owned business routes; the profile is linked by the verified JWT subject, not by an email supplied by the client.
 3. `POST /addresses` to save a delivery address; `GET /addresses/me` lists the signed-in customer's addresses.
 4. `POST /cart/items` with `{ "variantId": 1, "quantity": 2 }`; use `GET /cart/me`, `PATCH /cart/items/{variantId}?quantity=3`, and `DELETE /cart/items/{variantId}` to manage the cart.
 5. `POST /orders/checkout` with `{ "addressId": 1, "paymentMethod": "CASH_ON_DELIVERY" }` or `"BANK_QR"`. Optionally include `"promotionCode": "SAVE10"`. Checkout validates ownership and availability, locks inventory, applies the validated promotion discount, decrements stock transactionally, creates an order/payment/status-history record, and empties the cart.
 6. `GET /orders/me?page=0&size=20`, `GET /orders/me/{orderId}`, and `POST /orders/me/{orderId}/cancel` provide tracking and cancellation. Order lists are paginated (maximum 100 per page). Cancellation is only allowed before shipment and restores stock.
 
-Orders move through `PENDING -> CONFIRMED -> PROCESSING -> SHIPPED -> DELIVERED`; administrators may cancel before delivery. Bank QR payments need external settlement verification; an administrator records the verified transaction with `PATCH /admin/payments/{orderId}/confirm` and `{ "transactionId": "..." }` before confirming that order. This endpoint is a manual confirmation, not a payment-provider webhook.
+The legacy `/users/register` and `/auth/login` endpoints remain available for local accounts, but are not part of the Keycloak registration or customer checkout flow.
+
+The current order lifecycle is `PENDING -> CONFIRMED -> PREPARING -> SHIPPING -> DELIVERED`; administrators may cancel before shipment. Existing `PROCESSING` and `SHIPPED` values remain readable and valid for legacy in-progress orders, and `PROCESSING` can continue to `SHIPPED` or move to `SHIPPING`. Bank QR payments need external settlement verification; an administrator records the verified transaction with `PATCH /admin/payments/{orderId}/confirm` and `{ "transactionId": "..." }` before confirming that order. This endpoint is a manual confirmation, not a payment-provider webhook.
 
 Prices and reports currently use USD. QR checkout only returns the configured merchant QR URL; there is no bank/provider API integration, automatic exchange-rate conversion, or automatic payment callback yet.
 
@@ -48,7 +66,7 @@ Prices and reports currently use USD. QR checkout only returns the configured me
 
 - Promotions can be browsed with `GET /promotions/active`, checked with `GET /promotions/validate?code=SAVE10&subtotal=100.00`, and managed by administrators with `GET/POST /promotions`, `GET/PUT/DELETE /promotions/{id}`, and `PATCH /promotions/{id}/active?active=true|false`. Configure percentage (`PERCENTAGE`) or fixed (`FIXED`) discounts, minimum spend, optional discount cap, usage limit, and start/end times. Promotion usage is incremented only when a checkout succeeds. Used promotions cannot be deleted; deactivate them instead.
 - Customer self-registration remains customer-only. Administrators manage accounts at `GET/POST /users/admin`, `GET /users/admin/{id}`, and `PATCH /users/admin/{id}`. Managed account creation accepts a nested `user` registration object and role names (`ADMIN`, `STAFF`, `CASHIER`, `CUSTOMER`); role changes and account status updates are administrator-only.
-- Selected business actions (orders, return/warranty workflows, promotions, and managed users) create database audit entries. Administrators can review the paginated history at `GET /admin/audit-logs`.
+- Selected business actions (orders, payment confirmations, purchase receipts, return/warranty workflows, promotions, and managed users) create database audit entries attributed to the resolved local user's email. Administrators can review the paginated history at `GET /admin/audit-logs`.
 
 ## Admin inventory and reporting
 
@@ -57,9 +75,9 @@ All of these routes require `ADMIN`.
 - Inventory: `GET /inventory`, `GET /inventory/low-stock`, `GET /inventory/variants/{variantId}`, `PATCH /inventory/variants/{variantId}/threshold`, `GET /inventory/adjustments`, and `POST /inventory/adjustments`.
 - Adjustment body: `{ "variantId": 1, "quantity": 5, "type": "INCREASE", "reason": "Cycle count" }`. Types are `INCREASE`, `DECREASE`, and `SET` (SET accepts zero).
 - Suppliers: `GET/POST /suppliers`, `GET/PATCH/DELETE /suppliers/{id}`. Delete deactivates the supplier.
-- Receiving stock: `POST /purchases/receive` with `{ "supplierId": 1, "items": [{ "variantId": 1, "quantity": 10, "costPrice": 300.00 }] }`. Purchase creation and stock receipt are one transaction.
+- Receiving stock: `POST /purchases/receive` with an `Idempotency-Key` header and `{ "supplierId": 1, "items": [{ "variantId": 1, "quantity": 10, "costPrice": 300.00 }] }`. Identical retries return the original receipt without updating stock again; reusing a key for a different payload returns a conflict. Purchase creation and stock receipt are one transaction.
 - Purchases: `GET /purchases`.
-- Orders: paginated `GET /orders/admin?page=0&size=20`, `PATCH /orders/admin/{orderId}/status` with `{ "status": "PROCESSING", "note": "..." }`.
+- Orders: paginated `GET /orders/admin?page=0&size=20`, `PATCH /orders/admin/{orderId}/status` with `{ "status": "PREPARING", "note": "..." }` or `{ "status": "SHIPPING", "note": "..." }`. Legacy `PROCESSING`/`SHIPPED` transitions remain supported for compatibility.
 - Dashboard and reports: `GET /admin/reports/dashboard`, `GET /admin/reports/sales?from=YYYY-MM-DD&to=YYYY-MM-DD`, `GET /admin/reports/inventory`, and `GET /admin/reports/sales/pdf`.
 
-Sales reports count delivered orders and report gross profit using the product cost snapshot saved when each order is placed. Inventory valuation uses each product's current cost price; purchase receipts update that cost price. The existing JPA `ddl-auto: update` setting adds the order-item cost snapshot column for development; use managed database migrations before production deployment.
+Sales reports count delivered orders and report gross profit using the product cost snapshot saved when each order is placed. Inventory valuation uses each product's current cost price; purchase receipts update that cost price.

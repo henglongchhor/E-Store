@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import org.example.cart.dto.request.CartItemRequest;
 import org.example.cart.dto.response.CartResponse;
 import org.example.cart.service.CartService;
+import org.example.user.service.CurrentUserResolver;
 import org.example.common.response.ApiResponse;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -27,18 +28,19 @@ import org.springframework.web.bind.annotation.RestController;
 public class CartController {
 
     private final CartService cartService;
+    private final CurrentUserResolver currentUserResolver;
 
     @GetMapping("/me")
     public ResponseEntity<ApiResponse<CartResponse>> getCart(Authentication authentication) {
         return ResponseEntity.ok(ApiResponse.ok("Cart retrieved successfully",
-                cartService.getCart(authentication.getName())));
+                cartService.getCart(currentUserResolver.resolve(authentication))));
     }
 
     @PostMapping("/items")
     public ResponseEntity<ApiResponse<CartResponse>> addItem(
             Authentication authentication, @Valid @RequestBody CartItemRequest request) {
         return ResponseEntity.ok(ApiResponse.ok("Cart item added successfully",
-                cartService.addItem(authentication.getName(), request)));
+                cartService.addItem(currentUserResolver.resolve(authentication), request)));
     }
 
     @PatchMapping("/items/{variantId}")
@@ -47,13 +49,13 @@ public class CartController {
             @PathVariable @Positive Long variantId,
             @RequestParam @Positive int quantity) {
         return ResponseEntity.ok(ApiResponse.ok("Cart item updated successfully",
-                cartService.updateItem(authentication.getName(), variantId, quantity)));
+                cartService.updateItem(currentUserResolver.resolve(authentication), variantId, quantity)));
     }
 
     @DeleteMapping("/items/{variantId}")
     public ResponseEntity<ApiResponse<CartResponse>> removeItem(
             Authentication authentication, @PathVariable @Positive Long variantId) {
         return ResponseEntity.ok(ApiResponse.ok("Cart item removed successfully",
-                cartService.removeItem(authentication.getName(), variantId)));
+                cartService.removeItem(currentUserResolver.resolve(authentication), variantId)));
     }
 }

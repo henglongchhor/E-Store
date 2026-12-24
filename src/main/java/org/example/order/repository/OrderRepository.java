@@ -18,18 +18,15 @@ import java.time.LocalDateTime;
 
 public interface OrderRepository extends JpaRepository<Order, Long> {
 
-    @EntityGraph(attributePaths = {"user", "address", "items", "items.variant", "items.variant.product", "payment"})
-    List<Order> findByUserEmailIgnoreCaseOrderByCreatedAtDesc(String email);
-
-    Page<Order> findByUserEmailIgnoreCase(String email, Pageable pageable);
+    Page<Order> findByUserId(Long userId, Pageable pageable);
 
     @EntityGraph(attributePaths = {"user", "address", "items", "items.variant", "items.variant.product", "payment"})
-    Optional<Order> findByIdAndUserEmailIgnoreCase(Long id, String email);
+    Optional<Order> findByIdAndUserId(Long id, Long userId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select o from Order o where o.id = :id and lower(o.user.email) = lower(:email)")
-    Optional<Order> findByIdAndUserEmailIgnoreCaseForUpdate(
-            @Param("id") Long id, @Param("email") String email);
+    @Query("select o from Order o where o.id = :id and o.user.id = :userId")
+    Optional<Order> findByIdAndUserIdForUpdate(
+            @Param("id") Long id, @Param("userId") Long userId);
 
     @EntityGraph(attributePaths = {"user", "address", "items", "items.variant", "items.variant.product", "payment"})
     List<Order> findAllByOrderByCreatedAtDesc();

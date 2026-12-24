@@ -34,9 +34,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:checkout;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
         "spring.datasource.username=sa",
+        "spring.flyway.target=3",
         "spring.datasource.password=",
         "spring.datasource.driver-class-name=org.h2.Driver",
-        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.jpa.hibernate.ddl-auto=validate",
         "JWT_SECRET=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         "JWT_EXPIRATION_SECONDS=3600"
 })
@@ -105,12 +106,12 @@ class OrderCheckoutIntegrationTest {
         request.setAddressId(address.getId());
         request.setPaymentMethod(PaymentMethod.CASH_ON_DELIVERY);
 
-        var response = orderService.checkout(user.getEmail(), request);
+        var response = orderService.checkout(user, request);
 
         assertEquals(OrderStatus.PENDING.name(), response.getStatus());
         assertEquals(new BigDecimal("160.00"), response.getTotalAmount());
         assertEquals(3, inventoryRepository.findByVariantId(variant.getId()).orElseThrow().getQuantity());
-        assertEquals(0, cartRepository.findByUserEmailIgnoreCase(user.getEmail()).orElseThrow().getItems().size());
+        assertEquals(0, cartRepository.findByUserId(user.getId()).orElseThrow().getItems().size());
         assertEquals(1, orderRepository.count());
         assertEquals(1, historyRepository.findByOrderIdOrderByCreatedAtAsc(response.getId()).size());
     }

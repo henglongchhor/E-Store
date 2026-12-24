@@ -5,6 +5,7 @@ import org.example.common.exception.ResourceNotFoundException;
 import org.example.notification.entity.Notification;
 import org.example.notification.repository.NotificationRepository;
 import org.example.user.repository.UserRepository;
+import org.example.user.entity.User;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -19,13 +20,13 @@ public class NotificationServiceImpl implements NotificationService {
     private final NotificationRepository repository;
     private final UserRepository userRepository;
 
-    @Override public Page<Notification> getMine(String email, Pageable pageable) {
-        return repository.findByUserEmailIgnoreCaseOrderByCreatedAtDesc(email, pageable);
+    @Override public Page<Notification> getMine(User user, Pageable pageable) {
+        return repository.findByUserIdOrderByCreatedAtDesc(user.getId(), pageable);
     }
 
     @Override @Transactional
-    public Notification markRead(String email, Long id) {
-        Notification n = repository.findByIdAndUserEmailIgnoreCase(id, email)
+    public Notification markRead(User user, Long id) {
+        Notification n = repository.findByIdAndUserId(id, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Notification", "id", id));
         if (n.getReadAt() == null) n.setReadAt(LocalDateTime.now());
         return repository.save(n);

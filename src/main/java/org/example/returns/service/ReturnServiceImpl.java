@@ -40,12 +40,11 @@ public class ReturnServiceImpl implements ReturnService {
     private final AuditLogService auditLogService;
 
     @Override @Transactional
-    public ReturnResponse create(String email, ReturnCreateRequest request) {
-        Order order = orderRepository.findByIdAndUserEmailIgnoreCaseForUpdate(request.getOrderId(), email)
+    public ReturnResponse create(User user, ReturnCreateRequest request) {
+        Order order = orderRepository.findByIdAndUserIdForUpdate(request.getOrderId(), user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Order", "id", request.getOrderId()));
         if (order.getOrderStatus() != OrderStatus.DELIVERED)
             throw new BadRequestException("Returns may only be requested for delivered orders");
-        User user = order.getUser();
         Return ret = new Return();
         ret.setOrder(order);
         ret.setUser(user);
@@ -88,12 +87,12 @@ public class ReturnServiceImpl implements ReturnService {
         Return saved = repository.saveAndFlush(ret);
         notificationService.notifyUser(user.getId(), "Return request received",
                 "Your return request for order " + order.getOrderNumber() + " is pending staff review.");
-        auditLogService.record(email, "RETURN_REQUESTED", "Return", saved.getId(), order.getOrderNumber());
+        auditLogService.record(user.getEmail(), "RETURN_REQUESTED", "Return", saved.getId(), order.getOrderNumber());
         return ReturnResponse.from(saved);
     }
 
-    @Override public Page<ReturnResponse> getMine(String email, Pageable pageable) {
-        return repository.findByUserEmailIgnoreCase(email, pageable).map(ReturnResponse::from);
+    @Override public Page<ReturnResponse> getMine(User user, Pageable pageable) {
+        return repository.findByUserId(user.getId(), pageable).map(ReturnResponse::from);
     }
 
     @Override public Page<ReturnResponse> getAll(Pageable pageable) {
@@ -101,7 +100,7 @@ public class ReturnServiceImpl implements ReturnService {
     }
 
     @Override @Transactional
-    public ReturnResponse decide(String actor, Long id, boolean approve, ReturnDecisionRequest request) {
+    public ReturnResponse decide(User actor, Long id, boolean approve, ReturnDecisionRequest request) {
         Return ret = repository.findByIdForUpdate(id).orElseThrow(() -> new ResourceNotFoundException("Return", "id", id));
         if (ret.getStatus() != ReturnStatus.PENDING)
             throw new BadRequestException("Only pending return requests can be reviewed");
@@ -111,13 +110,13 @@ public class ReturnServiceImpl implements ReturnService {
         String decision = approve ? "approved" : "rejected";
         notificationService.notifyUser(ret.getUser().getId(), "Return request " + decision,
                 "Your return request for order " + ret.getOrder().getOrderNumber() + " was " + decision + ".");
-        auditLogService.record(actor, "RETURN_" + (approve ? "APPROVED" : "REJECTED"),
+        auditLogService.record(actor.getEmail(), "RETURN_" + (approve ? "APPROVED" : "REJECTED"),
                 "Return", id, ret.getStaffNote());
         return ReturnResponse.from(saved);
     }
 
     @Override @Transactional
-    public ReturnResponse markRefundPaid(String actor, Long id, ReturnDecisionRequest request) {
+    public ReturnResponse markRefundPaid(User actor, Long id, ReturnDecisionRequest request) {
         Return ret = repository.findByIdForUpdate(id).orElseThrow(() -> new ResourceNotFoundException("Return", "id", id));
         if (ret.getStatus() != ReturnStatus.APPROVED)
             throw new BadRequestException("Only approved returns can be marked refunded");
@@ -127,7 +126,7 @@ public class ReturnServiceImpl implements ReturnService {
         Return saved = repository.saveAndFlush(ret);
         notificationService.notifyUser(ret.getUser().getId(), "Refund marked as paid",
                 "The refund for return request " + id + " has been manually marked paid.");
-        auditLogService.record(actor, "REFUND_MARKED_PAID", "Return", id, ret.getStaffNote());
+        auditLogService.record(actor.getEmail(), "REFUND_MARKED_PAID", "Return", id, ret.getStaffNote());
         return ReturnResponse.from(saved);
     }
 

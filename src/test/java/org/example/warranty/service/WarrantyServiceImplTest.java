@@ -12,6 +12,7 @@ import org.example.warranty.entity.Warranty;
 import org.example.warranty.entity.WarrantyStatus;
 import org.example.warranty.repository.WarrantyRepository;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Pageable;
 
 import java.util.List;
 import java.util.Optional;
@@ -21,6 +22,21 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class WarrantyServiceImplTest {
+    @Test
+    void listingWarrantiesIsScopedByLocalUserId() {
+        WarrantyRepository repository = mock(WarrantyRepository.class);
+        WarrantyServiceImpl service = new WarrantyServiceImpl(repository, mock(OrderRepository.class),
+                mock(NotificationService.class), mock(AuditLogService.class));
+        User user = new User();
+        user.setId(41L);
+        when(repository.findByUserId(41L, Pageable.unpaged()))
+                .thenReturn(org.springframework.data.domain.Page.empty());
+
+        service.getMine(user, Pageable.unpaged());
+
+        verify(repository).findByUserId(41L, Pageable.unpaged());
+    }
+
     @Test
     void createsOneWarrantyRecordForEachSoldUnit() {
         WarrantyRepository warrantyRepository = mock(WarrantyRepository.class);

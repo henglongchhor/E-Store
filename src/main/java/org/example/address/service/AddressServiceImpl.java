@@ -5,8 +5,7 @@ import org.example.address.dto.request.AddressCreateRequest;
 import org.example.address.dto.response.AddressResponse;
 import org.example.address.entity.Address;
 import org.example.address.repository.AddressRepository;
-import org.example.common.exception.ResourceNotFoundException;
-import org.example.user.repository.UserRepository;
+import org.example.user.entity.User;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,13 +17,10 @@ import java.util.List;
 public class AddressServiceImpl implements AddressService {
 
     private final AddressRepository addressRepository;
-    private final UserRepository userRepository;
 
     @Override
     @Transactional
-    public AddressResponse create(String email, AddressCreateRequest request) {
-        var user = userRepository.findByEmailIgnoreCase(email)
-                .orElseThrow(() -> new ResourceNotFoundException("User", "email", email));
+    public AddressResponse create(User user, AddressCreateRequest request) {
         Address address = new Address();
         address.setUser(user);
         address.setFullName(request.getFullName().trim());
@@ -36,15 +32,15 @@ public class AddressServiceImpl implements AddressService {
         address.setHouseNumber(request.getHouseNumber());
         address.setDefault(request.isDefault() || !addressRepository.existsByUserId(user.getId()));
         if (address.isDefault()) {
-            addressRepository.findByUserEmailIgnoreCaseOrderByIsDefaultDescIdAsc(email)
+            addressRepository.findByUserIdOrderByIsDefaultDescIdAsc(user.getId())
                     .forEach(existing -> existing.setDefault(false));
         }
         return AddressResponse.from(addressRepository.save(address));
     }
 
     @Override
-    public List<AddressResponse> getMine(String email) {
-        return addressRepository.findByUserEmailIgnoreCaseOrderByIsDefaultDescIdAsc(email)
+    public List<AddressResponse> getMine(User user) {
+        return addressRepository.findByUserIdOrderByIsDefaultDescIdAsc(user.getId())
                 .stream().map(AddressResponse::from).toList();
     }
 }
