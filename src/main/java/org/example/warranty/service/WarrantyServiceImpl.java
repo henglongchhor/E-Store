@@ -62,6 +62,15 @@ public class WarrantyServiceImpl implements WarrantyService {
         }
     }
 
+    @Override @Transactional
+    public void voidForOrder(Long orderId) {
+        for (Warranty warranty : repository.findByOrderId(orderId)) {
+            if (warranty.getStatus() == WarrantyStatus.PENDING) {
+                warranty.setStatus(WarrantyStatus.VOID);
+            }
+        }
+    }
+
     @Override public Page<WarrantyResponse> getMine(User user, Pageable pageable) {
         return repository.findByUserId(user.getId(), pageable).map(WarrantyResponse::from);
     }
@@ -116,8 +125,14 @@ public class WarrantyServiceImpl implements WarrantyService {
         if (warranty.getStatus() != WarrantyStatus.CLAIM_REQUESTED)
             throw new BadRequestException("Only requested warranty claims can be reviewed");
         warranty.setStatus(approve ? WarrantyStatus.CLAIM_APPROVED : WarrantyStatus.CLAIM_REJECTED);
-        if (request.getNote() != null && !request.getNote().isBlank())
-            warranty.setClaimNote(warranty.getClaimNote() + "\nStaff: " + request.getNote().trim());
+        if (request.getNote() != null && !request.getNote().isBlank()) {
+            String staffNote = "Staff: " + request.getNote().trim();
+            String existingNote = warranty.getClaimNote();
+            String combined = (existingNote == null || existingNote.isBlank())
+                    ? staffNote
+                    : existingNote + "\n" + staffNote;
+            warranty.setClaimNote(combined.length() > 500 ? combined.substring(0, 500) : combined);
+        }
         Warranty saved = repository.saveAndFlush(warranty);
         String decision = approve ? "approved" : "rejected";
         notificationService.notifyUser(warranty.getUser().getId(), "Warranty claim " + decision,

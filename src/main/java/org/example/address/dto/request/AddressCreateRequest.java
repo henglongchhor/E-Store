@@ -1,5 +1,6 @@
 package org.example.address.dto.request;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
@@ -34,5 +35,6 @@ public class AddressCreateRequest {
     @Size(max = 50)
     private String houseNumber;
 
+    @JsonAlias("isDefault")
     private boolean isDefault;
 }

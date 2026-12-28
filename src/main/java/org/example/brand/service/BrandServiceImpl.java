@@ -11,6 +11,7 @@ import org.example.brand.repository.BrandRepository;
 import org.example.common.exception.BadRequestException;
 import org.example.common.exception.DuplicateResourceException;
 import org.example.common.exception.ResourceNotFoundException;
+import org.example.product.repository.ProductRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -23,6 +24,7 @@ public class BrandServiceImpl implements BrandService {
 
     private final BrandRepository brandRepository;
     private final BrandMapper brandMapper;
+    private final ProductRepository productRepository;
 
     @Override
     @Transactional
@@ -80,6 +82,10 @@ public class BrandServiceImpl implements BrandService {
     @Transactional
     public void delete(Long id) {
         Brand brand = loadBrand(id);
+        if (productRepository.existsByBrandId(id)) {
+            throw new BadRequestException(
+                    "Cannot delete brand because it is referenced by existing products; set status to INACTIVE instead");
+        }
         brandRepository.delete(brand);
     }
 
