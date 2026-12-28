@@ -143,6 +143,16 @@ class OrderServiceImplTest {
         assertEquals(OrderStatus.CONFIRMED, fixture.order.getOrderStatus());
     }
 
+    @Test
+    void cancellingOrderVoidsPendingWarranties() {
+        OrderStatusFixture fixture = statusFixture(OrderStatus.PENDING);
+
+        var response = update(fixture, OrderStatus.CANCELLED);
+
+        assertEquals("CANCELLED", response.getStatus());
+        verify(fixture.warrantyService).voidForOrder(25L);
+    }
+
     private OrderResponse update(OrderStatusFixture fixture, OrderStatus status) {
         OrderStatusUpdateRequest request = new OrderStatusUpdateRequest();
         request.setStatus(status);

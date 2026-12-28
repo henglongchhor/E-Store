@@ -58,4 +58,10 @@ public class CartController {
         return ResponseEntity.ok(ApiResponse.ok("Cart item removed successfully",
                 cartService.removeItem(currentUserResolver.resolve(authentication), variantId)));
     }
+
+    @DeleteMapping("/me")
+    public ResponseEntity<ApiResponse<CartResponse>> clearCart(Authentication authentication) {
+        return ResponseEntity.ok(ApiResponse.ok("Cart cleared successfully",
+                cartService.clearCart(currentUserResolver.resolve(authentication))));
+    }
 }

@@ -27,4 +27,6 @@ public interface InventoryRepository extends JpaRepository<Inventory, Long> {
     Optional<Inventory> findByVariantIdForUpdate(@Param("variantId") Long variantId);
 
     Optional<Inventory> findByVariantId(Long variantId);
+
+    void deleteByVariantId(Long variantId);
 }

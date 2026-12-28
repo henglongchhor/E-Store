@@ -9,6 +9,7 @@ import org.example.user.entity.User;
 public interface WarrantyService {
     void createForOrder(Long orderId);
     void activateForOrder(Long orderId);
+    void voidForOrder(Long orderId);
     Page<WarrantyResponse> getMine(User user, Pageable pageable);
     WarrantyResponse lookupMineBySerial(User user, String serial);
     Page<WarrantyResponse> getAll(Pageable pageable);
