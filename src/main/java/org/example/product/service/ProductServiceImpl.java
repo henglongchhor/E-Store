@@ -4,6 +4,7 @@ import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.example.brand.entity.Brand;
 import org.example.brand.repository.BrandRepository;
+import org.example.cart.repository.CartItemRepository;
 import org.example.category.entity.Category;
 import org.example.category.repository.CategoryRepository;
 import org.example.common.exception.BadRequestException;
@@ -11,6 +12,8 @@ import org.example.common.exception.DuplicateResourceException;
 import org.example.common.exception.ResourceNotFoundException;
 import org.example.inventory.entity.Inventory;
 import org.example.inventory.repository.InventoryRepository;
+import org.example.inventory.repository.StockAdjustmentRepository;
+import org.example.order.repository.OrderItemRepository;
 import org.example.product.dto.request.ProductCreateRequest;
 import org.example.product.dto.request.ProductImageCreateRequest;
 import org.example.product.dto.request.ProductImageUpdateRequest;
@@ -28,6 +31,7 @@ import org.example.product.mapper.ProductMapper;
 import org.example.product.repository.ProductImageRepository;
 import org.example.product.repository.ProductRepository;
 import org.example.product.repository.ProductVariantRepository;
+import org.example.purchase.repository.PurchaseItemRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -49,6 +53,10 @@ public class ProductServiceImpl implements ProductService {
     private final ProductImageRepository productImageRepository;
     private final ProductVariantRepository productVariantRepository;
     private final InventoryRepository inventoryRepository;
+    private final CartItemRepository cartItemRepository;
+    private final OrderItemRepository orderItemRepository;
+    private final PurchaseItemRepository purchaseItemRepository;
+    private final StockAdjustmentRepository stockAdjustmentRepository;
     private final CategoryRepository categoryRepository;
     private final BrandRepository brandRepository;
     private final ProductMapper productMapper;
@@ -157,6 +165,15 @@ public class ProductServiceImpl implements ProductService {
     @Transactional
     public void delete(Long id) {
         Product product = loadProduct(id);
+        for (ProductVariant variant : product.getVariants()) {
+            ensureVariantDeletable(variant);
+        }
+        for (ProductVariant variant : product.getVariants()) {
+            cartItemRepository.deleteByVariantId(variant.getId());
+            inventoryRepository.deleteByVariantId(variant.getId());
+        }
+        cartItemRepository.flush();
+        inventoryRepository.flush();
         productRepository.delete(product);
     }
 
@@ -256,7 +273,23 @@ public class ProductServiceImpl implements ProductService {
     public void deleteVariant(Long productId, Long variantId) {
         ensureProductExists(productId);
         ProductVariant variant = loadProductVariant(productId, variantId);
+        ensureVariantDeletable(variant);
+        cartItemRepository.deleteByVariantId(variantId);
+        inventoryRepository.deleteByVariantId(variantId);
+        cartItemRepository.flush();
+        inventoryRepository.flush();
         productVariantRepository.delete(variant);
+    }
+
+    private void ensureVariantDeletable(ProductVariant variant) {
+        Long variantId = variant.getId();
+        if (orderItemRepository.existsByVariantId(variantId)
+                || purchaseItemRepository.existsByVariantId(variantId)
+                || stockAdjustmentRepository.existsByVariantId(variantId)) {
+            throw new BadRequestException(
+                    "Cannot delete product variant " + variant.getSku()
+                            + " because it is referenced by orders, purchases, or stock adjustments; set status to INACTIVE instead");
+        }
     }
 
     private void attachInitialImages(Product product, List<ProductImageCreateRequest> imageRequests) {

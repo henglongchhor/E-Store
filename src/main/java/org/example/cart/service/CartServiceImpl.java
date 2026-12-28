@@ -67,6 +67,10 @@ public class CartServiceImpl implements CartService {
         Cart cart = loadCart(user);
         CartItem item = cartItemRepository.findByCartIdAndVariantId(cart.getId(), variantId)
                 .orElseThrow(() -> new ResourceNotFoundException("CartItem", "variantId", variantId));
+        ProductVariant variant = item.getVariant();
+        if (variant.getStatus() != ProductStatus.ACTIVE || variant.getProduct().getStatus() != ProductStatus.ACTIVE) {
+            throw new BadRequestException("Product variant is not available");
+        }
         item.setQuantity(quantity);
         return toResponse(cart);
     }
@@ -79,6 +83,18 @@ public class CartServiceImpl implements CartService {
                 .orElseThrow(() -> new ResourceNotFoundException("CartItem", "variantId", variantId));
         cart.removeItem(item);
         return toResponse(cart);
+    }
+
+    @Override
+    @Transactional
+    public CartResponse clearCart(User user) {
+        return cartRepository.findByUserId(user.getId())
+                .map(cart -> {
+                    cart.getItems().clear();
+                    return toResponse(cartRepository.save(cart));
+                })
+                .orElseGet(() -> CartResponse.builder()
+                        .items(new ArrayList<>()).subtotal(BigDecimal.ZERO).totalQuantity(0).build());
     }
 
     private Cart loadOrCreateCart(User user) {

@@ -246,6 +246,7 @@ public class OrderServiceImpl implements OrderService {
         if (order.getPayment() != null && order.getPayment().getStatus() == PaymentStatus.PENDING) {
             order.getPayment().setStatus(PaymentStatus.FAILED);
         }
+        warrantyService.voidForOrder(order.getId());
         order.setOrderStatus(OrderStatus.CANCELLED);
         addHistory(order, OrderStatus.CANCELLED, note);
     }

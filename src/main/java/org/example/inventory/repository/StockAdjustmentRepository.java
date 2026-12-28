@@ -9,4 +9,6 @@ import java.util.List;
 public interface StockAdjustmentRepository extends JpaRepository<StockAdjustment, Long> {
     @EntityGraph(attributePaths = {"variant", "variant.product", "createdBy"})
     List<StockAdjustment> findTop100ByOrderByCreatedAtDesc();
+
+    boolean existsByVariantId(Long variantId);
 }

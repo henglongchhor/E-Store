@@ -34,13 +34,37 @@ Keep the existing `estore-realm` and `estore-mobile` client configuration under 
 
 Use the deployed realm's externally visible HTTPS issuer URI consistently. Verify discovery and JWK retrieval from the application network before rollout. Do not put Keycloak administrator credentials in the API environment.
 
-## Render setup
+## Render + Neon PostgreSQL + Cloud-IAM Keycloak setup (Free / Low-Cost Demo)
 
-Use the Render Blueprint in `render.yaml` to create the Docker Web Service from the `longchhor` branch. Before deploying, create a Render PostgreSQL database in the same workspace and region. Enter its **internal** hostname, port, database name, username, and password in the Blueprint's prompted environment variables (`DB_HOST`, `DB_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD`). Do not use the external database URL from the deployed service. `DB_SSLMODE=disable` is set for Render's private internal connection. See [Render's Postgres connection guide](https://render.com/tutorials/postgres-on-render/connection-strings).
+This stack runs with zero server maintenance on free tiers:
 
-When prompted, set `KEYCLOAK_ISSUER_URI` to the realm's public HTTPS issuer and provide a fresh Base64-encoded `JWT_SECRET` of at least 32 bytes. Keep both values private. The Blueprint activates the `prod` profile, enables security, uses audience `estore-api`, and configures `/actuator/health` as the health check. Render supplies `PORT`; both Spring Boot and the container health check use it. Keep `CORS_ALLOWED_ORIGINS` empty for native Flutter; for Flutter Web, set the exact HTTPS web origin in the Render service environment. `PAYMENT_QR_CODE_URL` is optional.
+1. **Create PostgreSQL on Neon (`https://neon.tech`)**
+   - Create a new project (PostgreSQL 16) in the region closest to your Render service (e.g., Singapore or Oregon).
+   - Open **Connection Details** and copy the **direct (non-pooled)** connection parameters (avoid the `-pooler` hostname so Flyway advisory locks work cleanly):
+     - `DB_HOST`: e.g. `ep-xxxx.ap-southeast-1.aws.neon.tech`
+     - `DB_PORT`: `5432`
+     - `POSTGRES_DB`: e.g. `neondb`
+     - `POSTGRES_USER` and `POSTGRES_PASSWORD`
+   - Keep `DB_SSLMODE=require` (or `verify-full` for Neon's direct endpoint). If you instead use Render's private internal PostgreSQL, change `DB_SSLMODE` to `disable`.
 
-Render PostgreSQL does not provide Keycloak. Before Flutter can authenticate against the deployed backend, separately host/configure Keycloak with `estore-realm`, the public `estore-mobile` PKCE client, the `estore-api` audience mapper, and `USER`/`ADMIN` realm roles. Never deploy with a localhost issuer. This repository has not been connected to a Render account or deployed.
+2. **Create Keycloak on Cloud-IAM (`https://www.cloud-iam.com`)**
+   - Create a **Little Lemur** (free) Keycloak deployment and open the Keycloak Admin Console.
+   - Click the realm dropdown (top-left) -> **Create realm** -> **Browse** and import `keycloak/estore-realm.json` from this repository.
+     - This creates `estore-realm`, enables self-registration, creates roles (`USER`, `ADMIN`, `STAFF`, `CASHIER`) with `USER` as default, configures the public PKCE `estore-mobile` client, and attaches the `estore-api` audience mapper.
+   - Update the `estore-mobile` client's **Valid redirect URIs** to match your Flutter app's actual deep link / callback scheme.
+   - Create an admin user in `estore-realm` and assign the `ADMIN` realm role under **Role mapping**.
+   - Your `KEYCLOAK_ISSUER_URI` will be:
+     `https://<your-cloud-iam-host>/auth/realms/estore-realm` (or `https://<your-cloud-iam-host>/realms/estore-realm` — copy the exact `issuer` value from **Realm Settings -> Endpoints -> OpenID Endpoint Configuration**).
+
+3. **Deploy the API on Render (`https://render.com`)**
+   - In Render, click **New -> Blueprint**, connect this Git repository, and select your branch.
+   - Render reads `render.yaml` (`plan: free`, Docker build, `/actuator/health` check, `prod` profile, `DB_SSLMODE=require`) and prompts for the secret environment variables:
+     - `DB_HOST`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` (from Neon)
+     - `KEYCLOAK_ISSUER_URI` (the exact HTTPS `issuer` from Cloud-IAM)
+     - `JWT_SECRET` (generate a fresh cryptographically secure 32-byte Base64 string, e.g. PowerShell: `$b = New-Object byte[] 32; [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)` or `openssl rand -base64 32`)
+   - Leave `CORS_ALLOWED_ORIGINS` empty for native Flutter mobile; for Flutter Web, set the exact HTTPS web origin.
+   - `PAYMENT_QR_CODE_URL` is optional (required only if you test `BANK_QR` checkout).
+   - Note: Render Free instances sleep after 15 minutes of inactivity and take ~30–50 seconds to wake on the first request; upgrade the Render service to Starter ($7/mo) if you need always-on response times.
 
 ## Build and run the image
 

@@ -12,4 +12,6 @@ public interface CartService {
     CartResponse updateItem(User user, Long variantId, int quantity);
 
     CartResponse removeItem(User user, Long variantId);
+
+    CartResponse clearCart(User user);
 }

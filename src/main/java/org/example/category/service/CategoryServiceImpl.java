@@ -11,6 +11,7 @@ import org.example.category.repository.CategoryRepository;
 import org.example.common.exception.BadRequestException;
 import org.example.common.exception.DuplicateResourceException;
 import org.example.common.exception.ResourceNotFoundException;
+import org.example.product.repository.ProductRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -23,6 +24,7 @@ public class CategoryServiceImpl implements CategoryService {
 
     private final CategoryRepository categoryRepository;
     private final CategoryMapper categoryMapper;
+    private final ProductRepository productRepository;
 
     @Override
     @Transactional
@@ -80,6 +82,10 @@ public class CategoryServiceImpl implements CategoryService {
     @Transactional
     public void delete(Long id) {
         Category category = loadCategory(id);
+        if (productRepository.existsByCategoryId(id)) {
+            throw new BadRequestException(
+                    "Cannot delete category because it is referenced by existing products; set status to INACTIVE instead");
+        }
         categoryRepository.delete(category);
     }
 

@@ -66,4 +66,64 @@ class WarrantyServiceImplTest {
         assertEquals(List.of(WarrantyStatus.PENDING, WarrantyStatus.PENDING),
                 records.getAllValues().stream().map(Warranty::getStatus).toList());
     }
+
+    @Test
+    void voidForOrderMarksPendingWarrantiesVoid() {
+        WarrantyRepository warrantyRepository = mock(WarrantyRepository.class);
+        WarrantyServiceImpl service = new WarrantyServiceImpl(warrantyRepository, mock(OrderRepository.class),
+                mock(NotificationService.class), mock(AuditLogService.class));
+
+        Warranty pending = new Warranty();
+        pending.setStatus(WarrantyStatus.PENDING);
+        Warranty active = new Warranty();
+        active.setStatus(WarrantyStatus.ACTIVE);
+        when(warrantyRepository.findByOrderId(41L)).thenReturn(List.of(pending, active));
+
+        service.voidForOrder(41L);
+
+        assertEquals(WarrantyStatus.VOID, pending.getStatus());
+        assertEquals(WarrantyStatus.ACTIVE, active.getStatus());
+    }
+
+    @Test
+    void decideClaimCapsCombinedNoteAt500Characters() {
+        WarrantyRepository warrantyRepository = mock(WarrantyRepository.class);
+        WarrantyServiceImpl service = new WarrantyServiceImpl(warrantyRepository, mock(OrderRepository.class),
+                mock(NotificationService.class), mock(AuditLogService.class));
+
+        User customer = new User();
+        customer.setId(5L);
+        User staff = new User();
+        staff.setEmail("staff@example.com");
+        Warranty warranty = new Warranty();
+        warranty.setId(12L);
+        warranty.setUser(customer);
+        warranty.setSerialNumber("SN-123");
+        warranty.setStatus(WarrantyStatus.CLAIM_REQUESTED);
+        warranty.setClaimNote("A".repeat(450));
+        org.example.order.entity.Order order = new org.example.order.entity.Order();
+        order.setId(1L);
+        order.setOrderNumber("ES-1");
+        warranty.setOrder(order);
+        org.example.order.entity.OrderItem orderItem = new org.example.order.entity.OrderItem();
+        orderItem.setId(2L);
+        Product product = new Product();
+        product.setName("Phone");
+        ProductVariant variant = new ProductVariant();
+        variant.setSku("SKU-1");
+        variant.setProduct(product);
+        orderItem.setVariant(variant);
+        warranty.setOrderItem(orderItem);
+
+        when(warrantyRepository.findById(12L)).thenReturn(Optional.of(warranty));
+        when(warrantyRepository.saveAndFlush(any(Warranty.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        org.example.warranty.dto.WarrantyClaimRequest request = new org.example.warranty.dto.WarrantyClaimRequest();
+        request.setNote("B".repeat(200));
+
+        var result = service.decideClaim(staff, 12L, true, request);
+
+        assertEquals(500, result.getClaimNote().length());
+        assertEquals("CLAIM_APPROVED", result.getStatus());
+    }
 }

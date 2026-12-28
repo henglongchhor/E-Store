@@ -44,8 +44,8 @@ ON CONFLICT DO NOTHING;
 
 1. Register an account in the Keycloak `estore-realm` and log in there to receive an access token.
 2. Send that bearer token to `POST /users/me` to initialize the local E-Store profile. This must be done before using customer-owned business routes; the profile is linked by the verified JWT subject, not by an email supplied by the client.
-3. `POST /addresses` to save a delivery address; `GET /addresses/me` lists the signed-in customer's addresses.
-4. `POST /cart/items` with `{ "variantId": 1, "quantity": 2 }`; use `GET /cart/me`, `PATCH /cart/items/{variantId}?quantity=3`, and `DELETE /cart/items/{variantId}` to manage the cart.
+3. `POST /addresses` to save a delivery address; `GET /addresses/me` lists the signed-in customer's addresses; `GET /addresses/me/{id}`, `PUT/PATCH /addresses/me/{id}`, and `DELETE /addresses/me/{id}` view, update, and remove owned addresses (addresses already used by orders cannot be deleted).
+4. `POST /cart/items` with `{ "variantId": 1, "quantity": 2 }`; use `GET /cart/me`, `PATCH /cart/items/{variantId}?quantity=3`, `DELETE /cart/items/{variantId}`, and `DELETE /cart/me` to manage or clear the cart.
 5. `POST /orders/checkout` with `{ "addressId": 1, "paymentMethod": "CASH_ON_DELIVERY" }` or `"BANK_QR"`. Optionally include `"promotionCode": "SAVE10"`. Checkout validates ownership and availability, locks inventory, applies the validated promotion discount, decrements stock transactionally, creates an order/payment/status-history record, and empties the cart.
 6. `GET /orders/me?page=0&size=20`, `GET /orders/me/{orderId}`, and `POST /orders/me/{orderId}/cancel` provide tracking and cancellation. Order lists are paginated (maximum 100 per page). Cancellation is only allowed before shipment and restores stock.
 

@@ -16,6 +16,10 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
 
     boolean existsBySkuIgnoreCaseAndIdNot(String sku, Long id);
 
+    boolean existsByCategoryId(Long categoryId);
+
+    boolean existsByBrandId(Long brandId);
+
     @EntityGraph(attributePaths = {"category", "brand"})
     Optional<Product> findWithRelationsById(Long id);
 
